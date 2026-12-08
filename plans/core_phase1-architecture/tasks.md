@@ -17,10 +17,10 @@ All tasks below map 1:1 to `idef0.json` activities (`A1`..`A5`). Close every com
 
 ## 3. Taiwanese Mandarin Normalizer & GPU Satellite Synthesis (`A2`)
 
-- [ ] 3.1 Implement `TaiwanTextNormalizer` with Taiwanese date/number/percent expansion, local polyphone defaults, per-voice/override dictionary merge, and `[0.5s]` pause tag parsing — artifact: backend/app/synthesis/normalizer.py
-- [ ] 3.2 Implement `InferenceRouter` and `InferenceProvider` adapters (`mock`, `http-worker` for Qwen3-TTS Docker worker, `dginfra-batch` adapter contract with SU teardown hooks, and fail-fast `vgpumcp-slot`) — artifact: backend/app/synthesis/providers/router.py
-- [ ] 3.3 Implement `DeckBatchService` for parallel slide synthesis, exact duration computation, `.srt` generation, and downloadable ZIP/manifest packaging — artifact: backend/app/synthesis/deck_batch.py
-- [ ] 3.4 Wire `A2` synthesis facade coordinating single, preview, warmup, and batch execution — artifact: backend/app/synthesis/service.py
+- [x] 3.1 Implement `TaiwanTextNormalizer` with Taiwanese date/number/percent expansion, local polyphone defaults, per-voice/override dictionary merge, and `[0.5s]` pause tag parsing — artifact: backend/app/synthesis/normalizer.py
+- [x] 3.2 Implement `InferenceRouter` and `InferenceProvider` adapters (`mock`, `http-worker` for Qwen3-TTS Docker worker, `dginfra-batch` adapter contract with SU teardown hooks, and fail-fast `vgpumcp-slot`) — artifact: backend/app/synthesis/providers/router.py
+- [x] 3.3 Implement `DeckBatchService` for parallel slide synthesis, exact duration computation, `.srt` generation, and downloadable ZIP/manifest packaging — artifact: backend/app/synthesis/deck_batch.py
+- [x] 3.4 Wire `A2` synthesis facade coordinating single, preview, warmup, and batch execution — artifact: backend/app/synthesis/service.py
 
 ## 4. Unified REST, Streamable-HTTP MCP & Web Studio (`A4`)
 

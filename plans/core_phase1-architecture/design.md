@@ -109,3 +109,7 @@ flowchart LR
 - `backend/app/voices/ingest.py` — `AudioIngestService` — A12 WAV validation, clipping/SNR gates, and -23 LUFS normalization
 - `backend/app/voices/publisher.py` — `VoicePublisher` — A13 consent-gated immutable voice release publisher
 - `backend/app/voices/router.py` — `create_voice_router,router` — A1 REST facade router for /api/voices/* and /api/invites/*
+- `backend/app/synthesis/normalizer.py` — `TaiwanTextNormalizer` — A21 Taiwanese Mandarin normalizer, TW lexicon/dict precedence, and pause tag parser
+- `backend/app/synthesis/providers/router.py` — `InferenceRouter,InferenceProvider` — A22 non-fallback GPU satellite router (mock, http-worker, dginfra-batch, vgpumcp-slot)
+- `backend/app/synthesis/deck_batch.py` — `DeckBatchService` — A23 bounded-parallel slide-deck TTS, SRT generation, and ZIP archive builder
+- `backend/app/synthesis/service.py` — `SynthesisFacade,SynthesisService` — A2 synthesis orchestration facade for single, preview, warmup, and deck batch
