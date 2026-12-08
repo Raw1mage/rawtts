@@ -25,6 +25,7 @@ RawTTS Control Plane (`dockerlab`) delegates TTS synthesis to pluggable GPU sate
 - **DD-2**: Default `FISH_SPEECH_WIRE_FORMAT=msgpack` with `FISH_SPEECH_WIRE_FORMAT=json` option. Rationale: Fish Speech `/v1/tts` natively accepts `application/msgpack` with raw `bytes` in `ServeReferenceAudio.audio`, avoiding base64 bloat on 5-30s reference WAVs while retaining JSON compatibility for debugging.
 - **DD-3**: Increase `HttpWorkerProvider` default timeout from `60.0`s to `120.0`s and expose `RAWTTS_HTTP_WORKER_TIMEOUT_SEC`. Rationale: multi-segment long-form synthesis and first-request CUDA warmup on RTX 3090 can exceed 60s.
 - **DD-4**: When `speed != 1.0`, apply linear numpy resampling in `rawtts-adapter` after concatenating segments at a uniform sample rate. Rationale: guarantees deterministic duration scaling without requiring `torchaudio`/`librosa` in the lightweight adapter container.
+- **DD-5**: Keep `GET /health` (and `GET /metrics`) non-throwing in `backend/app/main.py` when `inference_router.warmup()` raises `RawTTSError` (e.g., GPU worker busy returning `503`), returning HTTP `200` with `default_provider` and `provider_health.ready = false` while keeping `HttpWorkerProvider.warmup()` and `synthesize()` fail-loud. Add RFC 7233 single-byte `Range` / `206 Partial Content` + `Accept-Ranges: bytes` support on `GET /blobs/{token}` in `backend/app/api/rest.py` for browser `<audio>` playback and seeking.
 
 ## Risks / Trade-offs
 

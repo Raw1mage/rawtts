@@ -51,8 +51,10 @@ def create_app(
     resolved_token = (
         api_token if api_token is not None else os.environ.get("RAWTTS_API_TOKEN", "")
     )
-    resolved_provider = default_provider or ProviderName(
-        os.environ.get("RAWTTS_DEFAULT_PROVIDER", ProviderName.MOCK.value)
+    resolved_provider = ProviderName(
+        default_provider
+        if default_provider is not None
+        else os.environ.get("RAWTTS_DEFAULT_PROVIDER", ProviderName.MOCK.value)
     )
     resolved_origins = (
         cors_origins
@@ -125,9 +127,16 @@ def create_app(
     ) -> JSONResponse:
         return JSONResponse(status_code=exc.http_status, content=exc.to_dict())
 
+    async def _probe_default_provider() -> tuple[bool, str]:
+        try:
+            warmup = await inference_router.warmup()
+            return warmup.healthy, warmup.detail
+        except RawTTSError as exc:
+            return False, exc.message
+
     @fastapi_app.get("/health")
     async def health() -> JSONResponse:
-        warmup = await inference_router.warmup()
+        ready, detail = await _probe_default_provider()
         return JSONResponse(
             status_code=200,
             content={
@@ -135,17 +144,17 @@ def create_app(
                 "storage": cfg.db_backend,
                 "default_provider": resolved_provider.value,
                 "provider_health": {
-                    "provider": warmup.provider.value,
-                    "ready": warmup.healthy,
-                    "detail": warmup.detail,
+                    "provider": resolved_provider.value,
+                    "ready": ready,
+                    "detail": detail,
                 },
             },
         )
 
     @fastapi_app.get("/metrics")
     async def get_metrics() -> PlainTextResponse:
-        warmup = await inference_router.warmup()
-        health_map = {warmup.provider.value: 1 if warmup.healthy else 0}
+        ready, _detail = await _probe_default_provider()
+        health_map = {resolved_provider.value: 1 if ready else 0}
         return PlainTextResponse(
             content=metrics.render_prometheus(provider_health=health_map),
             media_type="text/plain; version=0.0.4; charset=utf-8",

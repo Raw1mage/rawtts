@@ -15,3 +15,4 @@
 
 - [x] 3.1 Add `RAWTTS_HTTP_WORKER_TIMEOUT_SEC` (default `120.0`) in `backend/app/synthesis/providers/router.py` and document in `.env.example` — artifact: backend/app/synthesis/providers/router.py:176
 - [x] 3.2 Add deterministic tests in `backend/tests/test_fish_speech_adapter.py` and run pytest + compose config validation — artifact: backend/tests/test_fish_speech_adapter.py
+- [x] 3.3 Make `GET /health` non-throwing on busy/unreachable worker (`backend/app/main.py`) and add RFC 7233 `Range` / `206` support to `GET /blobs/{token}` (`backend/app/api/rest.py`) — artifact: backend/app/main.py:128, backend/app/api/rest.py:526

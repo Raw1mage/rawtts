@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   resolveBlobUrl,
@@ -21,6 +21,7 @@ interface PlaygroundDrawerProps {
   voice: VoiceProfile | null;
   tenantId: string;
   defaultProvider: ProviderName;
+  healthLoaded: boolean;
   providerReady: boolean;
   providerDetail: string;
   latestProgress: JobProgressEvent | null;
@@ -57,6 +58,7 @@ export function PlaygroundDrawer({
   voice,
   tenantId,
   defaultProvider,
+  healthLoaded,
   providerReady,
   providerDetail,
   latestProgress,
@@ -77,6 +79,7 @@ export function PlaygroundDrawer({
   const [synthBusy, setSynthBusy] = useState(false);
   const [singleResult, setSingleResult] =
     useState<SynthesisSingleResponse | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
 
   const [slides, setSlides] = useState<SlideRow[]>([
     { slide_id: "P01", text: "大家好，這是第一頁簡報的旁白測試。" },
@@ -87,18 +90,30 @@ export function PlaygroundDrawer({
     null,
   );
 
+  const prevVoiceIdRef = useRef<string | null>(null);
+  const defaultProviderRef = useRef<ProviderName>(defaultProvider);
+  defaultProviderRef.current = defaultProvider;
+
   useEffect(() => {
-    if (!voice) return;
+    if (!voice) {
+      prevVoiceIdRef.current = null;
+      return;
+    }
+    if (prevVoiceIdRef.current === voice.voice_id) {
+      return;
+    }
+    prevVoiceIdRef.current = voice.voice_id;
     setSpeed(voice.default_speed || 1.0);
     setProviderOverridden(false);
-    setProvider(defaultProvider);
+    setProvider(defaultProviderRef.current);
     const entries = Object.entries(voice.pronunciation_dict || {}).map(
       ([term, reading]) => ({ term, reading }),
     );
     setDictRows(entries);
     setSingleResult(null);
     setDeckResult(null);
-  }, [voice, defaultProvider]);
+    setAudioError(null);
+  }, [voice]);
 
   useEffect(() => {
     if (!providerOverridden) {
@@ -146,6 +161,7 @@ export function PlaygroundDrawer({
       return;
     }
     setSynthBusy(true);
+    setAudioError(null);
     try {
       const res = await synthesizeSingle(tenantId, {
         voice_id: voice.voice_id,
@@ -281,15 +297,15 @@ export function PlaygroundDrawer({
           </label>
         </div>
 
-        {provider === "mock" ? (
+        {provider === "mock" && (healthLoaded || providerOverridden) ? (
           <div style={{ fontSize: 12, color: "var(--warn)" }}>
             目前使用 mock 測試波形（非克隆人聲）；真實 GPU 克隆請切換為 http-worker。
           </div>
-        ) : provider !== defaultProvider ? (
+        ) : providerOverridden && provider !== defaultProvider ? (
           <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
             已覆寫伺服器預設（目前伺服器預設：{defaultProvider}）。
           </div>
-        ) : !providerReady && providerDetail ? (
+        ) : healthLoaded && !providerReady && providerDetail ? (
           <div style={{ fontSize: 12, color: "var(--warn)" }}>
             伺服器預設 {defaultProvider} 尚未就緒：{providerDetail}
           </div>
@@ -356,10 +372,32 @@ export function PlaygroundDrawer({
                   合成結果 ({singleResult.provider})
                 </div>
                 <audio
+                  key={`${singleResult.job_id}-${singleResult.audio_url}`}
                   controls
+                  preload="auto"
                   src={resolveBlobUrl(singleResult.audio_url)}
                   style={{ width: "100%" }}
+                  onError={(e) => {
+                    const mediaErr = e.currentTarget.error;
+                    const codeMap: Record<number, string> = {
+                      1: "音訊載入已中止",
+                      2: "網路錯誤導致音訊載入失敗",
+                      3: "音訊解碼失敗（格式或內容損毀）",
+                      4: "無法載入音訊來源（404 / 格式不支援）",
+                    };
+                    const detail = mediaErr
+                      ? (codeMap[mediaErr.code] ?? `MediaError code=${mediaErr.code}`)
+                      : "未知音訊載入錯誤";
+                    setAudioError(
+                      `${detail}（URL: ${resolveBlobUrl(singleResult.audio_url)}）`,
+                    );
+                  }}
                 />
+                {audioError && (
+                  <div style={{ fontSize: 12, color: "var(--err)" }}>
+                    {audioError}
+                  </div>
+                )}
                 <div className="cell-subline">
                   時長 {singleResult.duration_sec.toFixed(2)}s ·{" "}
                   {singleResult.sample_rate}Hz

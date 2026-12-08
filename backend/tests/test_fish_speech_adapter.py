@@ -372,3 +372,88 @@ async def test_http_worker_provider_loopback_and_timeout_env(monkeypatch: pytest
     with pytest.raises(RawTTSError) as exc_info:
         await broken_provider.synthesize([SpeechSegment(kind="speech", text="測試", pause_ms=0)])
     assert exc_info.value.code == ErrorCode.PROVIDER_UNAVAILABLE
+
+
+@pytest.mark.asyncio
+async def test_control_plane_health_non_throwing_and_blob_range_support(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.main import create_app
+    from app.storage.factory import StorageConfig
+
+    monkeypatch.setenv("RAWTTS_DEFAULT_PROVIDER", "http-worker")
+    monkeypatch.setenv("RAWTTS_HTTP_WORKER_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("RAWTTS_SIGNING_SECRET", "test-signing-secret")
+
+    async def busy_warmup(self) -> None:
+        raise RawTTSError(
+            ErrorCode.PROVIDER_UNAVAILABLE,
+            "http-worker unhealthy at http://127.0.0.1:9: 503 Service Unavailable",
+        )
+
+    monkeypatch.setattr(HttpWorkerProvider, "warmup", busy_warmup)
+
+    app = create_app(
+        storage_config=StorageConfig(
+            data_dir=tmp_path,
+            db_backend="sqlite",
+            blob_backend="local",
+            sqlite_path=tmp_path / "test.db",
+            signing_secret="test-signing-secret",
+            blob_url_prefix="/rawtts/blobs",
+        ),
+        default_provider="http-worker",
+    )
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://rawtts.test") as client:
+        async with app.router.lifespan_context(app):
+            h = await client.get("/health")
+            assert h.status_code == 200
+            h_body = h.json()
+            assert h_body["status"] == "ok"
+            assert h_body["default_provider"] == "http-worker"
+            assert h_body["provider_health"]["provider"] == "http-worker"
+            assert h_body["provider_health"]["ready"] is False
+            assert "503" in h_body["provider_health"]["detail"]
+
+            # Store a deterministic WAV blob via BlobStore and test Range / 206 / 416
+            wav_bytes = _make_sine_wav(duration_sec=0.25, sample_rate=24000)
+            total = len(wav_bytes)
+            blob_store = app.state.storage_bundle.blob_store
+            await blob_store.put_blob("jobs/test/range.wav", wav_bytes, content_type="audio/wav")
+            signed_url = blob_store.sign_url("jobs/test/range.wav")
+            token = signed_url.split("/blobs/", 1)[1]
+
+            full = await client.get(f"/blobs/{token}")
+            assert full.status_code == 200
+            assert full.headers["accept-ranges"] == "bytes"
+            assert full.headers["content-length"] == str(total)
+            assert full.content == wav_bytes
+
+            head = await client.head(f"/blobs/{token}")
+            assert head.status_code == 200
+            assert head.headers["accept-ranges"] == "bytes"
+            assert head.headers["content-length"] == str(total)
+            assert head.content == b""
+
+            part1 = await client.get(f"/blobs/{token}", headers={"Range": "bytes=0-1023"})
+            assert part1.status_code == 206
+            assert part1.headers["accept-ranges"] == "bytes"
+            assert part1.headers["content-range"] == f"bytes 0-1023/{total}"
+            assert part1.headers["content-length"] == "1024"
+            assert part1.content == wav_bytes[:1024]
+
+            part2 = await client.get(f"/blobs/{token}", headers={"Range": "bytes=0-"})
+            assert part2.status_code == 206
+            assert part2.headers["content-range"] == f"bytes 0-{total - 1}/{total}"
+            assert part2.content == wav_bytes
+
+            part3 = await client.get(f"/blobs/{token}", headers={"Range": "bytes=-128"})
+            assert part3.status_code == 206
+            assert part3.headers["content-range"] == f"bytes {total - 128}-{total - 1}/{total}"
+            assert part3.content == wav_bytes[-128:]
+
+            bad_range = await client.get(f"/blobs/{token}", headers={"Range": "bytes=999999-"})
+            assert bad_range.status_code == 416
+            assert bad_range.headers["content-range"] == f"bytes */{total}"

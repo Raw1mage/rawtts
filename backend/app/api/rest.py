@@ -294,6 +294,40 @@ def _deck_result_payload(result: Any) -> dict[str, Any]:
     }
 
 
+def _parse_single_byte_range(range_header: str, total: int) -> tuple[int, int] | None:
+    """Parse an RFC 7233 single-range `bytes=...` header; return None if invalid/unsatisfiable."""
+    if total <= 0:
+        return None
+    raw = range_header.strip()
+    if not raw.lower().startswith("bytes="):
+        return None
+    spec = raw[6:].strip()
+    if not spec or "," in spec or "-" not in spec:
+        return None
+    start_s, end_s = spec.split("-", 1)
+    start_s = start_s.strip()
+    end_s = end_s.strip()
+    if not start_s and not end_s:
+        return None
+    try:
+        if not start_s:
+            suffix = int(end_s)
+            if suffix <= 0:
+                return None
+            return max(0, total - suffix), total - 1
+        start = int(start_s)
+        if start < 0 or start >= total:
+            return None
+        if not end_s:
+            return start, total - 1
+        end = int(end_s)
+        if end < start:
+            return None
+        return start, min(end, total - 1)
+    except ValueError:
+        return None
+
+
 def create_rest_router(
     *,
     synthesis_service: SynthesisFacade,
@@ -523,20 +557,57 @@ def create_rest_router(
             },
         )
 
-    @router.get("/blobs/{token:path}")
-    async def download_blob(token: str) -> Response:
+    @router.api_route("/blobs/{token:path}", methods=["GET", "HEAD"])
+    async def download_blob(
+        token: str,
+        request: Request,
+        range_header: Annotated[str | None, Header(alias="Range")] = None,
+    ) -> Response:
         try:
             key = blob_store.verify_token(token)
         except RawTTSError as exc:
             metrics.inc_auth_rejected("blob")
             raise exc
         data, meta = await blob_store.get_blob(key)
+        total = len(data)
+        base_headers = {
+            "Accept-Ranges": "bytes",
+            "X-Blob-SHA256": meta.sha256,
+            "Cache-Control": "private, max-age=300",
+        }
+        is_head = request.method.upper() == "HEAD"
+
+        if range_header is not None:
+            parsed = _parse_single_byte_range(range_header, total)
+            if parsed is None:
+                return Response(
+                    content=b"",
+                    status_code=416,
+                    headers={
+                        **base_headers,
+                        "Content-Range": f"bytes */{total}",
+                    },
+                )
+            start, end = parsed
+            sliced = data[start : end + 1]
+            return Response(
+                content=b"" if is_head else sliced,
+                status_code=206,
+                media_type=meta.content_type,
+                headers={
+                    **base_headers,
+                    "Content-Range": f"bytes {start}-{end}/{total}",
+                    "Content-Length": str(len(sliced)),
+                },
+            )
+
         return Response(
-            content=data,
+            content=b"" if is_head else data,
+            status_code=200,
             media_type=meta.content_type,
             headers={
-                "X-Blob-SHA256": meta.sha256,
-                "Cache-Control": "private, max-age=300",
+                **base_headers,
+                "Content-Length": str(total),
             },
         )
 
