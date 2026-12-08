@@ -10,10 +10,10 @@ All tasks below map 1:1 to `idef0.json` activities (`A1`..`A5`). Close every com
 
 ## 2. Voice Lifecycle & No-Login Invite Capture (`A1`)
 
-- [ ] 2.1 Implement `VoiceService` for voice CRUD, status state machine, and time-limited hashed recording invite tokens + random consent codes — artifact: backend/app/voices/service.py
-- [ ] 2.2 Implement `AudioIngestService` enforcing WAV validation, 5–30s duration check, peak clipping check, SNR >= 18 dB check, and `-23 LUFS` loudness normalization — artifact: backend/app/voices/ingest.py
-- [ ] 2.3 Implement `VoicePublisher` freezing verified reference clip, transcript, and dictionary snapshot into immutable `PUBLISHED` releases — artifact: backend/app/voices/publisher.py
-- [ ] 2.4 Wire `A1` voice REST facade router exposing `/api/voices/*` and `/api/invites/*` — artifact: backend/app/voices/router.py
+- [x] 2.1 Implement `VoiceService` for voice CRUD, status state machine, and time-limited hashed recording invite tokens + random consent codes — artifact: backend/app/voices/service.py
+- [x] 2.2 Implement `AudioIngestService` enforcing WAV validation, 5–30s duration check, peak clipping check, SNR >= 18 dB check, and `-23 LUFS` loudness normalization — artifact: backend/app/voices/ingest.py
+- [x] 2.3 Implement `VoicePublisher` freezing verified reference clip, transcript, and dictionary snapshot into immutable `PUBLISHED` releases — artifact: backend/app/voices/publisher.py
+- [x] 2.4 Wire `A1` voice REST facade router exposing `/api/voices/*` and `/api/invites/*` — artifact: backend/app/voices/router.py
 
 ## 3. Taiwanese Mandarin Normalizer & GPU Satellite Synthesis (`A2`)
 

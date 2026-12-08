@@ -105,3 +105,7 @@ flowchart LR
 - `backend/app/storage/factory.py` — `create_storage_bundle` — A3 storage bundle factory and env config loader
 - `backend/app/storage/repository.py` — `SQLiteVoiceRepository,SQLiteJobRepository` — A31 SQLite WAL repositories with Phase 2/3 extension columns
 - `backend/app/storage/blob_store.py` — `LocalBlobStore` — A32 LocalFS BlobStore with SHA-256 integrity, traversal guard, and HMAC URLs
+- `backend/app/voices/service.py` — `VoiceService` — A11 voice CRUD, state transitions, and hashed recording invites
+- `backend/app/voices/ingest.py` — `AudioIngestService` — A12 WAV validation, clipping/SNR gates, and -23 LUFS normalization
+- `backend/app/voices/publisher.py` — `VoicePublisher` — A13 consent-gated immutable voice release publisher
+- `backend/app/voices/router.py` — `create_voice_router,router` — A1 REST facade router for /api/voices/* and /api/invites/*

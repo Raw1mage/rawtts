@@ -1,0 +1,240 @@
+"""A1 Voice lifecycle REST facade router (/api/voices/* and /api/invites/*)."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, Header, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from app.errors import RawTTSError
+from app.models import LanguageTag, VoiceStatus
+from app.voices.ingest import AudioIngestService
+from app.voices.publisher import VoicePublisher
+from app.voices.service import VoiceService
+
+router = APIRouter(prefix="/api", tags=["voices"])
+
+
+class CreateVoiceRequest(BaseModel):
+    display_name: str = Field(min_length=1, max_length=80)
+    language_tags: list[LanguageTag] = Field(min_length=1)
+    style_tags: list[str] = Field(default_factory=list)
+    default_speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    pronunciation_dict: dict[str, str] = Field(default_factory=dict)
+    voice_id: str | None = None
+
+
+class CreateInviteRequest(BaseModel):
+    ttl_hours: int = Field(default=24, ge=1, le=168)
+    prompt_script: list[str] | None = None
+
+
+class UpdateDictRequest(BaseModel):
+    pronunciation_dict: dict[str, str]
+    replace: bool = False
+
+
+class PublishVoiceRequest(BaseModel):
+    ref_transcript: str | None = None
+    default_speed: float | None = Field(default=None, ge=0.5, le=2.0)
+
+
+def _error_response(exc: RawTTSError) -> JSONResponse:
+    return JSONResponse(status_code=exc.http_status, content=exc.to_dict())
+
+
+def create_voice_router(
+    voice_service: VoiceService,
+    ingest_service: AudioIngestService,
+    publisher: VoicePublisher,
+    *,
+    default_tenant: str = "default",
+) -> APIRouter:
+    """Build an APIRouter wired to VoiceService, AudioIngestService, and VoicePublisher."""
+    api = APIRouter(prefix="/api", tags=["voices"])
+
+    @api.post("/voices", status_code=201)
+    async def create_voice(
+        body: CreateVoiceRequest,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            voice = await voice_service.create_voice(
+                tenant_id=tenant_id,
+                display_name=body.display_name,
+                language_tags=body.language_tags,
+                style_tags=body.style_tags,
+                default_speed=body.default_speed,
+                pronunciation_dict=body.pronunciation_dict,
+                voice_id=body.voice_id,
+            )
+            return JSONResponse(status_code=201, content=voice.model_dump(mode="json"))
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.get("/voices")
+    async def list_voices(
+        status: VoiceStatus | None = None,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        voices = await voice_service.list_voices(tenant_id=tenant_id, status=status)
+        return JSONResponse(
+            status_code=200,
+            content={"voices": [v.model_dump(mode="json") for v in voices]},
+        )
+
+    @api.get("/voices/{voice_id}")
+    async def get_voice(
+        voice_id: str,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            voice = await voice_service.get_voice(voice_id, tenant_id=tenant_id)
+            return JSONResponse(status_code=200, content=voice.model_dump(mode="json"))
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.patch("/voices/{voice_id}/dictionary")
+    async def update_dictionary(
+        voice_id: str,
+        body: UpdateDictRequest,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            voice = await voice_service.update_pronunciation_dict(
+                voice_id,
+                tenant_id,
+                body.pronunciation_dict,
+                replace=body.replace,
+            )
+            return JSONResponse(status_code=200, content=voice.model_dump(mode="json"))
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.post("/voices/{voice_id}/invites", status_code=201)
+    async def create_invite(
+        voice_id: str,
+        body: CreateInviteRequest | None = None,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        req = body or CreateInviteRequest()
+        try:
+            invite, raw_token = await voice_service.create_invite(
+                voice_id,
+                tenant_id,
+                ttl_hours=req.ttl_hours,
+                prompt_script=req.prompt_script,
+            )
+            return JSONResponse(
+                status_code=201,
+                content={
+                    "invite_id": invite.invite_id,
+                    "voice_id": invite.voice_id,
+                    "invite_token": raw_token,
+                    "consent_phrase": invite.consent_phrase,
+                    "consent_code": invite.consent_code,
+                    "prompt_script": invite.prompt_script,
+                    "expires_at": invite.expires_at.isoformat(),
+                    "status": invite.status.value,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.post("/voices/{voice_id}/publish")
+    async def publish_voice(
+        voice_id: str,
+        body: PublishVoiceRequest | None = None,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        req = body or PublishVoiceRequest()
+        try:
+            result = await publisher.publish_voice(
+                voice_id,
+                tenant_id,
+                ref_transcript=req.ref_transcript,
+                default_speed=req.default_speed,
+            )
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "voice": result.voice.model_dump(mode="json"),
+                    "release_version": result.release_version,
+                    "ref_audio_url": result.ref_audio_url,
+                    "manifest_key": result.manifest_key,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.post("/voices/{voice_id}/archive")
+    async def archive_voice(
+        voice_id: str,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            voice = await voice_service.archive_voice(voice_id, tenant_id)
+            return JSONResponse(status_code=200, content=voice.model_dump(mode="json"))
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.get("/invites/{token}")
+    async def get_invite(token: str) -> JSONResponse:
+        try:
+            invite, voice = await voice_service.validate_invite(token)
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "invite_id": invite.invite_id,
+                    "voice_id": voice.voice_id,
+                    "display_name": voice.display_name,
+                    "consent_phrase": invite.consent_phrase,
+                    "consent_code": invite.consent_code,
+                    "prompt_script": invite.prompt_script,
+                    "expires_at": invite.expires_at.isoformat(),
+                    "status": invite.status.value,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.post("/invites/{token}/upload")
+    async def upload_invite_audio(
+        token: str,
+        reference_audio: Annotated[UploadFile, File(...)],
+        consent_audio: Annotated[UploadFile, File(...)],
+        ref_transcript: Annotated[str, Form(...)],
+        consent_code: Annotated[str | None, Form()] = None,
+    ) -> JSONResponse:
+        try:
+            ref_bytes = await reference_audio.read()
+            consent_bytes = await consent_audio.read()
+            result = await ingest_service.ingest_clip(
+                token,
+                reference_wav=ref_bytes,
+                consent_wav=consent_bytes,
+                ref_transcript=ref_transcript,
+                consent_code=consent_code,
+            )
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "outcome": result.outcome.value,
+                    "voice": result.voice.model_dump(mode="json"),
+                    "metrics": result.metrics.model_dump(mode="json"),
+                    "preview_url": result.preview_url,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    return api

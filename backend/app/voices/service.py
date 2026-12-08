@@ -1,0 +1,239 @@
+"""Voice CRUD, state transitions, and hashed recording invites (A11)."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import secrets
+from datetime import timedelta
+
+from app.errors import ErrorCode, OutcomeClass, RawTTSError
+from app.models import (
+    LanguageTag,
+    RecordingInvite,
+    InviteStatus,
+    VoiceProfile,
+    VoiceStatus,
+    utc_now,
+)
+from app.storage.repository import VoiceRepository
+
+DEFAULT_PROMPT_SCRIPT: list[str] = [
+    "大家好，歡迎來到今天的課程，我們將一起了解語音合成的核心設計。",
+    "今天的天氣非常晴朗，適合在安靜的室內測試麥克風與錄音品質。",
+]
+
+_ALLOWED_TRANSITIONS: dict[VoiceStatus, set[VoiceStatus]] = {
+    VoiceStatus.DRAFT: {VoiceStatus.PREVIEW_READY, VoiceStatus.ARCHIVED},
+    VoiceStatus.PREVIEW_READY: {
+        VoiceStatus.PREVIEW_READY,
+        VoiceStatus.TRAINING,
+        VoiceStatus.PUBLISHED,
+        VoiceStatus.ARCHIVED,
+    },
+    VoiceStatus.TRAINING: {
+        VoiceStatus.EVALUATING,
+        VoiceStatus.PREVIEW_READY,
+        VoiceStatus.ARCHIVED,
+    },
+    VoiceStatus.EVALUATING: {
+        VoiceStatus.PUBLISHED,
+        VoiceStatus.PREVIEW_READY,
+        VoiceStatus.ARCHIVED,
+    },
+    VoiceStatus.PUBLISHED: {
+        VoiceStatus.PREVIEW_READY,
+        VoiceStatus.PUBLISHED,
+        VoiceStatus.ARCHIVED,
+    },
+    VoiceStatus.ARCHIVED: set(),
+}
+
+
+def _slugify_voice_id(display_name: str) -> str:
+    slug = re.sub(r"[^a-z0-9_-]+", "_", display_name.lower()).strip("_-")
+    if len(slug) < 3:
+        slug = "custom"
+    suffix = secrets.token_hex(4)
+    candidate = f"voice_{slug[:36]}_{suffix}"
+    return candidate[:54]
+
+
+def hash_invite_token(raw_token: str) -> str:
+    """Return SHA-256 hex digest of a raw recording invite token."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+class VoiceService:
+    """Domain service for VoiceProfile CRUD and time-limited invite tokens."""
+
+    def __init__(self, voice_repo: VoiceRepository) -> None:
+        self._repo = voice_repo
+
+    async def create_voice(
+        self,
+        tenant_id: str,
+        display_name: str,
+        language_tags: list[LanguageTag],
+        *,
+        style_tags: list[str] | None = None,
+        default_speed: float = 1.0,
+        pronunciation_dict: dict[str, str] | None = None,
+        voice_id: str | None = None,
+    ) -> VoiceProfile:
+        """Create a new VoiceProfile in DRAFT state."""
+        now = utc_now()
+        vid = voice_id or _slugify_voice_id(display_name)
+        voice = VoiceProfile(
+            voice_id=vid,
+            tenant_id=tenant_id,
+            display_name=display_name,
+            language_tags=language_tags,
+            style_tags=style_tags or [],
+            status=VoiceStatus.DRAFT,
+            release_version=0,
+            default_speed=default_speed,
+            pronunciation_dict=pronunciation_dict or {},
+            created_at=now,
+            updated_at=now,
+        )
+        return await self._repo.create_voice(voice)
+
+    async def get_voice(self, voice_id: str, *, tenant_id: str | None = None) -> VoiceProfile:
+        """Fetch a VoiceProfile or raise VOICE_NOT_FOUND."""
+        voice = await self._repo.get_voice(voice_id, tenant_id=tenant_id)
+        if voice is None:
+            raise RawTTSError(
+                ErrorCode.VOICE_NOT_FOUND,
+                f"Voice not found: {voice_id}",
+            )
+        return voice
+
+    async def list_voices(
+        self, *, tenant_id: str | None = None, status: VoiceStatus | None = None
+    ) -> list[VoiceProfile]:
+        """List voices filtered by tenant and/or status."""
+        return await self._repo.list_voices(tenant_id=tenant_id, status=status)
+
+    def assert_transition(self, current: VoiceStatus, target: VoiceStatus) -> None:
+        """Validate lifecycle status transition."""
+        allowed = _ALLOWED_TRANSITIONS.get(current, set())
+        if target not in allowed:
+            raise RawTTSError(
+                ErrorCode.VOICE_NOT_PUBLISHED,
+                f"Invalid voice status transition: {current.value} -> {target.value}",
+                http_status=409,
+            )
+
+    async def update_pronunciation_dict(
+        self,
+        voice_id: str,
+        tenant_id: str,
+        pronunciation_dict: dict[str, str],
+        *,
+        replace: bool = False,
+    ) -> VoiceProfile:
+        """Merge or replace per-voice pronunciation dictionary."""
+        voice = await self.get_voice(voice_id, tenant_id=tenant_id)
+        if replace:
+            voice.pronunciation_dict = dict(pronunciation_dict)
+        else:
+            merged = dict(voice.pronunciation_dict)
+            merged.update(pronunciation_dict)
+            voice.pronunciation_dict = merged
+        voice.updated_at = utc_now()
+        return await self._repo.update_voice(voice)
+
+    async def archive_voice(self, voice_id: str, tenant_id: str) -> VoiceProfile:
+        """Archive a voice profile."""
+        voice = await self.get_voice(voice_id, tenant_id=tenant_id)
+        if voice.status == VoiceStatus.ARCHIVED:
+            return voice
+        self.assert_transition(voice.status, VoiceStatus.ARCHIVED)
+        voice.status = VoiceStatus.ARCHIVED
+        voice.updated_at = utc_now()
+        return await self._repo.update_voice(voice)
+
+    async def create_invite(
+        self,
+        voice_id: str,
+        tenant_id: str,
+        *,
+        ttl_hours: int = 24,
+        prompt_script: list[str] | None = None,
+    ) -> tuple[RecordingInvite, str]:
+        """Mint a cryptographically random invite token and persist only its SHA-256 hash."""
+        if ttl_hours <= 0:
+            raise ValueError("ttl_hours must be positive")
+        voice = await self.get_voice(voice_id, tenant_id=tenant_id)
+        if voice.status == VoiceStatus.ARCHIVED:
+            raise RawTTSError(
+                ErrorCode.VOICE_NOT_PUBLISHED,
+                "Cannot create invite for an archived voice",
+                http_status=409,
+            )
+
+        raw_token = secrets.token_urlsafe(32)
+        token_sha256 = hash_invite_token(raw_token)
+        consent_code = f"{secrets.randbelow(9000) + 1000}"
+        consent_phrase = f"我同意授權 RawTTS 建立我的語音聲線，驗證碼 {consent_code}"
+
+        invite = RecordingInvite(
+            invite_id=f"inv_{secrets.token_hex(8)}",
+            voice_id=voice.voice_id,
+            token_sha256=token_sha256,
+            consent_phrase=consent_phrase,
+            consent_code=consent_code,
+            prompt_script=prompt_script or list(DEFAULT_PROMPT_SCRIPT),
+            expires_at=utc_now() + timedelta(hours=ttl_hours),
+            status=InviteStatus.ACTIVE,
+        )
+        saved = await self._repo.create_invite(invite)
+        return saved, raw_token
+
+    async def validate_invite(self, raw_token: str) -> tuple[RecordingInvite, VoiceProfile]:
+        """Validate raw invite token without login; reject unknown, expired, or used tokens."""
+        if not raw_token or not raw_token.strip():
+            raise RawTTSError(
+                ErrorCode.INVITE_NOT_FOUND,
+                "Missing recording invite token",
+                outcome=OutcomeClass.NOT_RUN,
+            )
+        token_sha256 = hash_invite_token(raw_token.strip())
+        invite = await self._repo.get_invite_by_token_hash(token_sha256)
+        if invite is None:
+            raise RawTTSError(
+                ErrorCode.INVITE_NOT_FOUND,
+                "Unknown recording invite token",
+                outcome=OutcomeClass.NOT_RUN,
+            )
+
+        if invite.status in (InviteStatus.REVOKED, InviteStatus.EXPIRED, InviteStatus.SUBMITTED):
+            raise RawTTSError(
+                ErrorCode.INVITE_EXPIRED,
+                f"Recording invite is no longer active (status={invite.status.value})",
+                outcome=OutcomeClass.NOT_RUN,
+            )
+
+        if utc_now() > invite.expires_at:
+            invite.status = InviteStatus.EXPIRED
+            await self._repo.update_invite(invite)
+            raise RawTTSError(
+                ErrorCode.INVITE_EXPIRED,
+                "Recording invite has expired",
+                outcome=OutcomeClass.NOT_RUN,
+            )
+
+        voice = await self.get_voice(invite.voice_id)
+        return invite, voice
+
+    async def consume_invite(self, invite: RecordingInvite) -> RecordingInvite:
+        """Mark an active invite as single-use SUBMITTED."""
+        invite.status = InviteStatus.SUBMITTED
+        invite.used_at = utc_now()
+        return await self._repo.update_invite(invite)
+
+    async def revoke_invite(self, invite: RecordingInvite) -> RecordingInvite:
+        """Explicitly revoke an invite."""
+        invite.status = InviteStatus.REVOKED
+        return await self._repo.update_invite(invite)

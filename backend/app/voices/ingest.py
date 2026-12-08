@@ -1,0 +1,263 @@
+"""WAV validation, SNR/clipping quality gates, and -23 LUFS normalization (A12)."""
+
+from __future__ import annotations
+
+import io
+import math
+import wave
+from dataclasses import dataclass
+
+import numpy as np
+
+from app.errors import ErrorCode, OutcomeClass, RawTTSError
+from app.models import AudioMetrics, VoiceProfile, VoiceStatus, utc_now
+from app.storage.blob_store import BlobStore
+from app.storage.repository import VoiceRepository
+from app.voices.service import VoiceService
+
+MIN_SAMPLE_RATE = 16000
+MIN_DURATION_SEC = 5.0
+MAX_DURATION_SEC = 30.0
+MIN_CONSENT_DURATION_SEC = 1.0
+CLIPPING_THRESHOLD = 0.99
+MAX_CONSECUTIVE_CLIPPED_SAMPLES = 5
+MIN_SNR_DB = 18.0
+TARGET_LUFS = -23.0
+ACTIVE_FRAME_RMS_FLOOR = 0.002
+
+
+@dataclass(frozen=True, slots=True)
+class IngestResult:
+    """Typed result returned by AudioIngestService.ingest_clip."""
+
+    outcome: OutcomeClass
+    voice: VoiceProfile
+    metrics: AudioMetrics
+    preview_url: str
+
+
+def _decode_pcm_wav(raw_bytes: bytes) -> tuple[np.ndarray, int]:
+    """Decode 16-bit or 24-bit PCM WAV bytes into mono float64 samples in [-1.0, 1.0]."""
+    if len(raw_bytes) < 44 or raw_bytes[:4] != b"RIFF" or raw_bytes[8:12] != b"WAVE":
+        raise RawTTSError(
+            ErrorCode.AUDIO_FORMAT_UNSUPPORTED,
+            "Uploaded audio must be a valid RIFF/WAVE PCM file",
+        )
+    try:
+        with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+            channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            sample_rate = wf.getframerate()
+            comptype = wf.getcomptype()
+            nframes = wf.getnframes()
+            frames = wf.readframes(nframes)
+    except (wave.Error, EOFError) as exc:
+        raise RawTTSError(
+            ErrorCode.AUDIO_FORMAT_UNSUPPORTED,
+            f"Invalid WAV container: {exc}",
+        ) from exc
+
+    if comptype != "NONE" or sampwidth not in (2, 3) or channels not in (1, 2):
+        raise RawTTSError(
+            ErrorCode.AUDIO_FORMAT_UNSUPPORTED,
+            "Only uncompressed 16-bit or 24-bit mono/stereo PCM WAV is supported",
+        )
+    if sample_rate < MIN_SAMPLE_RATE or nframes == 0:
+        raise RawTTSError(
+            ErrorCode.AUDIO_FORMAT_UNSUPPORTED,
+            f"Sample rate must be >= {MIN_SAMPLE_RATE} Hz with non-zero frames",
+        )
+
+    if sampwidth == 2:
+        pcm = np.frombuffer(frames, dtype="<i2").astype(np.float64) / 32768.0
+    else:
+        raw_u8 = np.frombuffer(frames, dtype=np.uint8).reshape(-1, 3)
+        signed = (
+            raw_u8[:, 0].astype(np.int32)
+            | (raw_u8[:, 1].astype(np.int32) << 8)
+            | (raw_u8[:, 2].astype(np.int32) << 16)
+        )
+        signed = np.where(signed & 0x800000, signed - 0x1000000, signed)
+        pcm = signed.astype(np.float64) / 8388608.0
+
+    if channels == 2:
+        pcm = pcm.reshape(-1, 2).mean(axis=1)
+    return pcm, sample_rate
+
+
+def _encode_pcm16_wav(samples: np.ndarray, sample_rate: int) -> bytes:
+    """Encode mono float64 samples in [-1.0, 1.0] into 16-bit PCM WAV bytes."""
+    clipped = np.clip(samples, -1.0, 1.0)
+    pcm16 = np.round(clipped * 32767.0).astype("<i2")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm16.tobytes())
+    return buf.getvalue()
+
+
+def _has_consecutive_clipping(samples: np.ndarray) -> bool:
+    """Return True if >= 0.99 full scale occurs across > 5 consecutive samples."""
+    clipped_mask = np.abs(samples) >= CLIPPING_THRESHOLD
+    if not np.any(clipped_mask):
+        return False
+    # Run-length check using padded diff
+    padded = np.concatenate(([False], clipped_mask, [False]))
+    diffs = np.diff(padded.astype(np.int8))
+    starts = np.flatnonzero(diffs == 1)
+    ends = np.flatnonzero(diffs == -1)
+    max_run = int(np.max(ends - starts)) if starts.size else 0
+    return max_run > MAX_CONSECUTIVE_CLIPPED_SAMPLES
+
+
+def _compute_frame_rms(samples: np.ndarray, sample_rate: int) -> np.ndarray:
+    """Split signal into 20ms frames and compute RMS per frame."""
+    frame_len = max(1, int(sample_rate * 0.02))
+    usable = (len(samples) // frame_len) * frame_len
+    if usable == 0:
+        return np.array([float(np.sqrt(np.mean(samples**2)))], dtype=np.float64)
+    frames = samples[:usable].reshape(-1, frame_len)
+    return np.sqrt(np.mean(frames**2, axis=1))
+
+
+def _analyze_and_normalize(
+    raw_bytes: bytes,
+    *,
+    min_duration_sec: float = MIN_DURATION_SEC,
+    max_duration_sec: float = MAX_DURATION_SEC,
+    enforce_snr: bool = True,
+) -> tuple[bytes, AudioMetrics]:
+    """Validate WAV quality gates and normalize loudness to -23 LUFS."""
+    samples, sample_rate = _decode_pcm_wav(raw_bytes)
+    if _has_consecutive_clipping(samples):
+        raise RawTTSError(
+            ErrorCode.AUDIO_CLIPPED,
+            "Audio hits digital full scale (>= 0.99) across > 5 consecutive samples",
+        )
+
+    frame_rms = _compute_frame_rms(samples, sample_rate)
+    active_mask = frame_rms >= ACTIVE_FRAME_RMS_FLOOR
+    if not np.any(active_mask):
+        raise RawTTSError(
+            ErrorCode.AUDIO_TOO_SHORT,
+            "Uploaded WAV contained pure silence (0 active speech frames)",
+            outcome=OutcomeClass.EMPTY,
+        )
+
+    duration_sec = float(len(samples) / sample_rate)
+    if duration_sec < min_duration_sec or duration_sec > max_duration_sec:
+        raise RawTTSError(
+            ErrorCode.AUDIO_TOO_SHORT,
+            f"Audio duration {duration_sec:.2f}s outside allowed [{min_duration_sec:.1f}s, {max_duration_sec:.1f}s]",
+        )
+
+    noise_rms = max(float(np.percentile(frame_rms, 10)), 1e-7)
+    signal_rms = float(np.mean(frame_rms[active_mask]))
+    snr_db = 20.0 * math.log10(max(signal_rms, 1e-7) / noise_rms)
+    if enforce_snr and snr_db < MIN_SNR_DB:
+        raise RawTTSError(
+            ErrorCode.AUDIO_LOW_SNR,
+            f"Estimated SNR {snr_db:.1f} dB is below required {MIN_SNR_DB:.1f} dB",
+        )
+
+    active_mean_sq = max(float(np.mean(frame_rms[active_mask] ** 2)), 1e-12)
+    current_lufs = -0.691 + 10.0 * math.log10(active_mean_sq)
+    gain_linear = 10.0 ** ((TARGET_LUFS - current_lufs) / 20.0)
+    normalized = samples * gain_linear
+
+    peak_after = float(np.max(np.abs(normalized)))
+    if peak_after > 0.98:
+        normalized = normalized * (0.98 / peak_after)
+        peak_after = 0.98
+
+    norm_sq = max(float(np.mean((normalized**2))) if not np.any(active_mask) else float(np.mean((_compute_frame_rms(normalized, sample_rate)[active_mask]) ** 2)), 1e-12)
+    final_lufs = -0.691 + 10.0 * math.log10(norm_sq)
+    peak_dbfs = 20.0 * math.log10(max(peak_after, 1e-9))
+
+    out_bytes = _encode_pcm16_wav(normalized, sample_rate)
+    metrics = AudioMetrics(
+        duration_sec=round(duration_sec, 3),
+        sample_rate=sample_rate,
+        snr_db=round(snr_db, 2),
+        lufs=round(final_lufs, 2),
+        peak_dbfs=round(peak_dbfs, 2),
+    )
+    return out_bytes, metrics
+
+
+class AudioIngestService:
+    """Server-side audio and consent verification gate (A12)."""
+
+    def __init__(
+        self,
+        voice_repo: VoiceRepository,
+        blob_store: BlobStore,
+        voice_service: VoiceService,
+    ) -> None:
+        self._repo = voice_repo
+        self._blobs = blob_store
+        self._voices = voice_service
+
+    async def ingest_clip(
+        self,
+        raw_token: str,
+        *,
+        reference_wav: bytes,
+        consent_wav: bytes,
+        ref_transcript: str,
+        consent_code: str | None = None,
+    ) -> IngestResult:
+        """Validate invite, consent, and reference WAV; normalize to -23 LUFS and persist."""
+        invite, voice = await self._voices.validate_invite(raw_token)
+
+        if not consent_wav:
+            raise RawTTSError(
+                ErrorCode.CONSENT_MISSING,
+                "Spoken consent WAV recording is required",
+            )
+        if consent_code is not None and consent_code.strip() != invite.consent_code:
+            raise RawTTSError(
+                ErrorCode.CONSENT_MISSING,
+                "Spoken consent verification code does not match invite",
+            )
+
+        # Validate consent and reference clips BEFORE any DB/blob mutation
+        norm_consent_wav, _ = _analyze_and_normalize(
+            consent_wav,
+            min_duration_sec=MIN_CONSENT_DURATION_SEC,
+            max_duration_sec=MAX_DURATION_SEC,
+            enforce_snr=False,
+        )
+        norm_ref_wav, metrics = _analyze_and_normalize(
+            reference_wav,
+            min_duration_sec=MIN_DURATION_SEC,
+            max_duration_sec=MAX_DURATION_SEC,
+            enforce_snr=True,
+        )
+
+        ref_key = f"voices/{voice.voice_id}/ref_{invite.invite_id}.wav"
+        consent_key = f"voices/{voice.voice_id}/consent_{invite.invite_id}.wav"
+        await self._blobs.put_blob(ref_key, norm_ref_wav, content_type="audio/wav")
+        await self._blobs.put_blob(consent_key, norm_consent_wav, content_type="audio/wav")
+
+        now = utc_now()
+        self._voices.assert_transition(voice.status, VoiceStatus.PREVIEW_READY)
+        voice.ref_audio_key = ref_key
+        voice.ref_transcript = ref_transcript.strip()
+        voice.consent_audio_key = consent_key
+        voice.consent_verified_at = now
+        voice.audio_metrics = metrics
+        voice.status = VoiceStatus.PREVIEW_READY
+        voice.updated_at = now
+
+        updated_voice = await self._repo.update_voice(voice)
+        await self._voices.consume_invite(invite)
+        preview_url = self._blobs.sign_url(ref_key, ttl_seconds=900)
+        return IngestResult(
+            outcome=OutcomeClass.OK,
+            voice=updated_voice,
+            metrics=metrics,
+            preview_url=preview_url,
+        )
