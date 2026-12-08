@@ -8,14 +8,6 @@ services:
         required: false
     environment:
       RAWTTS_DATA_DIR: /data
-      RAWTTS_DB_BACKEND: ${RAWTTS_DB_BACKEND:-sqlite}
-      RAWTTS_BLOB_BACKEND: ${RAWTTS_BLOB_BACKEND:-local}
-      RAWTTS_DEFAULT_PROVIDER: ${RAWTTS_DEFAULT_PROVIDER:-mock}
-      RAWTTS_HTTP_WORKER_URL: ${RAWTTS_HTTP_WORKER_URL:-}
-      RAWTTS_API_TOKEN: ${RAWTTS_API_TOKEN:-}
-      RAWTTS_SIGNING_SECRET: ${RAWTTS_SIGNING_SECRET:-}
-      RAWTTS_BLOB_URL_PREFIX: ${RAWTTS_BLOB_URL_PREFIX:-/rawtts/blobs}
-      RAWTTS_CORS_ORIGINS: ${RAWTTS_CORS_ORIGINS:-http://localhost:8115,https://cms.thesmart.cc}
     volumes:
       - rawtts_data:/data
     restart: unless-stopped
