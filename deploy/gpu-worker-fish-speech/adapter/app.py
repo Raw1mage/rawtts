@@ -25,7 +25,7 @@ DEFAULT_SAMPLE_RATE = 44100
 class SegmentIn(BaseModel):
     """Single synthesis segment from RawTTS Control Plane."""
 
-    kind: Literal["speech", "pause"]
+    kind: Literal["speech", "text", "pause"]
     text: str = ""
     pause_ms: int = Field(default=0, ge=0)
 
@@ -244,7 +244,7 @@ def create_app(
     async def synthesize(req: SynthesizeRequest) -> Response:
         if req.speed <= 0.0 or req.speed > 4.0:
             raise HTTPException(status_code=422, detail="speed must be in (0.0, 4.0]")
-        speech_segments = [s for s in req.segments if s.kind == "speech" and s.text.strip()]
+        speech_segments = [s for s in req.segments if s.kind in ("speech", "text") and s.text.strip()]
         if not speech_segments:
             raise HTTPException(status_code=422, detail="At least one non-empty speech segment is required")
 

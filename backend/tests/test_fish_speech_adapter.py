@@ -347,7 +347,7 @@ async def test_http_worker_provider_loopback_and_timeout_env(monkeypatch: pytest
     assert health.healthy is True
 
     result = await provider.synthesize(
-        [SpeechSegment(kind="speech", text="台灣國語測試", pause_ms=0)],
+        [SpeechSegment(kind="text", text="台灣國語測試", pause_ms=0)],
         ref_audio_bytes=_make_sine_wav(duration_sec=0.1, sample_rate=24000),
         ref_transcript="參考音",
         speed=1.0,

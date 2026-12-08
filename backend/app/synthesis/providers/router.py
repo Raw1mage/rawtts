@@ -245,7 +245,12 @@ class HttpWorkerProvider:
         url = self._require_url()
         payload = {
             "segments": [
-                {"kind": s.kind, "text": s.text, "pause_ms": s.pause_ms} for s in segments
+                {
+                    "kind": "speech" if s.kind == "text" else s.kind,
+                    "text": s.text,
+                    "pause_ms": s.pause_ms,
+                }
+                for s in segments
             ],
             "speed": speed,
             "ref_transcript": ref_transcript,
