@@ -31,6 +31,6 @@ All tasks below map 1:1 to `idef0.json` activities (`A1`..`A5`). Close every com
 
 ## 5. Dockerlab Packaging & Independent Verification (`A5`)
 
-- [ ] 5.1 Author `Dockerfile` (backend + frontend + optional Qwen3-TTS `http-worker`), `deploy/docker-compose.yml` for `dockerlab`, `.env.example`, and stack contract verifier — artifact: deploy/build_check.py
-- [ ] 5.2 Implement automated E2E and negative security test suite covering `TV-01`..`TV-06` (invite capture, publish, TW normalization, MCP slide-deck batch, signed blob security, fail-fast satellite probes) — artifact: backend/tests/test_e2e_mcp.py
-- [ ] 5.3 Implement top-level release verification runner and record clean passing test + mobile CDP visual verification evidence — artifact: scripts/verify_release.py
+- [x] 5.1 Author `Dockerfile` (backend + frontend + optional Qwen3-TTS `http-worker`), `deploy/docker-compose.yml` for `dockerlab`, `.env.example`, and stack contract verifier — artifact: deploy/build_check.py
+- [x] 5.2 Implement automated E2E and negative security test suite covering `TV-01`..`TV-06` (invite capture, publish, TW normalization, MCP slide-deck batch, signed blob security, fail-fast satellite probes) — artifact: backend/tests/test_e2e_mcp.py
+- [x] 5.3 Implement top-level release verification runner and record clean passing test + mobile CDP visual verification evidence — artifact: scripts/verify_release.py

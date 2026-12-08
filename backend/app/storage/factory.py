@@ -80,7 +80,9 @@ class StorageConfig:
                 prefix=source.get("RAWTTS_S3_PREFIX", "rawtts/").strip() or "rawtts/",
             )
 
-        signing_secret = source.get("RAWTTS_SIGNING_SECRET", "").strip()
+        signing_secret = (
+            source.get("RAWTTS_SIGNING_SECRET") or source.get("RAWTTS_BLOB_SECRET") or ""
+        ).strip()
         if not signing_secret:
             signing_secret = secrets.token_hex(32)
 

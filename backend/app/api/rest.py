@@ -519,7 +519,7 @@ def create_rest_router(
             },
         )
 
-    @router.get("/blobs/{token}")
+    @router.get("/blobs/{token:path}")
     async def download_blob(token: str) -> Response:
         try:
             key = blob_store.verify_token(token)

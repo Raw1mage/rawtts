@@ -1,0 +1,99 @@
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      RAWTTS_DATA_DIR: /data
+      RAWTTS_DB_BACKEND: ${RAWTTS_DB_BACKEND:-sqlite}
+      RAWTTS_BLOB_BACKEND: ${RAWTTS_BLOB_BACKEND:-local}
+      RAWTTS_DEFAULT_PROVIDER: ${RAWTTS_DEFAULT_PROVIDER:-mock}
+      RAWTTS_HTTP_WORKER_URL: ${RAWTTS_HTTP_WORKER_URL:-}
+      RAWTTS_API_TOKEN: ${RAWTTS_API_TOKEN:-}
+      RAWTTS_SIGNING_SECRET: ${RAWTTS_SIGNING_SECRET:-}
+      RAWTTS_BLOB_URL_PREFIX: ${RAWTTS_BLOB_URL_PREFIX:-/rawtts/blobs}
+      RAWTTS_CORS_ORIGINS: ${RAWTTS_CORS_ORIGINS:-http://localhost:8115,https://cms.thesmart.cc}
+    volumes:
+      - rawtts_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_BASE_PATH: ${NEXT_PUBLIC_BASE_PATH:-/rawtts}
+        NEXT_PUBLIC_UXBR_ENABLED: ${NEXT_PUBLIC_UXBR_ENABLED:-true}
+        NEXT_PUBLIC_UXBR_ORIGIN: ${NEXT_PUBLIC_UXBR_ORIGIN:-https://cms.thesmart.cc}
+        NEXT_PUBLIC_UXBR_PROJECT: ${NEXT_PUBLIC_UXBR_PROJECT:-rawtts}
+    environment:
+      NEXT_PUBLIC_BASE_PATH: ${NEXT_PUBLIC_BASE_PATH:-/rawtts}
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/rawtts').then(r => { if (!r.ok && r.status !== 308) process.exit(1); }).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  gateway:
+    image: nginxinc/nginx-unprivileged:1.27-alpine
+    ports:
+      - "${RAWTTS_BIND_IP:-0.0.0.0}:${RAWTTS_PORT:-8115}:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  gpu-worker:
+    profiles: ["gpu-worker"]
+    image: ${RAWTTS_GPU_WORKER_IMAGE:-ghcr.io/rawtts/qwen3-tts-worker:latest}
+    environment:
+      PORT: "8090"
+      MODEL_ID: ${RAWTTS_QWEN_MODEL_ID:-Qwen/Qwen3-TTS-12Hz-1.7B-Base}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  rawtts_data: {}

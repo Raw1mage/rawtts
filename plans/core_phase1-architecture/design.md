@@ -117,3 +117,6 @@ flowchart LR
 - `backend/app/mcp/server.py` — `mcp_app, register_mcp_tools, create_mcp_server` — A42 Streamable-HTTP /mcp server exposing 5 TTS tools with signed URLs and zero Base64 blobs
 - `backend/app/main.py` — `create_app, app` — A4 Unified FastAPI + Streamable-HTTP MCP entrypoint with /health and /metrics
 - `frontend/src/app/page.tsx` — `StudioPage` — A43 Next.js Web Studio, invite recorder, Playground, and stealth paired-only UXBR
+- `deploy/build_check.py` — `check_docker_stack` — A51 Dockerlab packaging & contract verifier
+- `backend/tests/test_e2e_mcp.py` — `test_full_voice_to_mcp_flow` — A52 E2E & negative security suite (TV-01..TV-06)
+- `scripts/verify_release.py` — `main` — A5 release verification facade
