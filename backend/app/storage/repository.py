@@ -106,6 +106,8 @@ class VoiceRepository(Protocol):
 
     async def update_voice(self, voice: VoiceProfile) -> VoiceProfile: ...
 
+    async def delete_voice(self, voice_id: str, *, tenant_id: str) -> VoiceProfile: ...
+
     async def create_invite(self, invite: RecordingInvite) -> RecordingInvite: ...
 
     async def get_invite_by_token_hash(self, token_sha256: str) -> RecordingInvite | None: ...
@@ -388,6 +390,27 @@ class SQLiteVoiceRepository:
                     f"Voice not found for update: {voice.voice_id}",
                 )
         return voice
+
+    async def delete_voice(self, voice_id: str, *, tenant_id: str) -> VoiceProfile:
+        """Permanently delete a VoiceProfile (and dependent jobs/invites) for a tenant."""
+        existing = await self.get_voice(voice_id, tenant_id=tenant_id)
+        if existing is None:
+            raise RawTTSError(
+                ErrorCode.VOICE_NOT_FOUND,
+                f"Voice not found for delete: {voice_id}",
+            )
+        await self._db.ensure_schema()
+        async with self._db.connect() as conn:
+            await conn.execute(
+                "DELETE FROM synthesis_jobs WHERE voice_id = ? AND tenant_id = ?",
+                (voice_id, tenant_id),
+            )
+            await conn.execute(
+                "DELETE FROM voices WHERE voice_id = ? AND tenant_id = ?",
+                (voice_id, tenant_id),
+            )
+            await conn.commit()
+        return existing
 
     async def create_invite(self, invite: RecordingInvite) -> RecordingInvite:
         """Persist a new RecordingInvite linked to an existing voice."""

@@ -201,14 +201,14 @@ export function publishVoice(
   );
 }
 
-export function archiveVoice(
+export function deleteVoice(
   tenantId: string,
   voiceId: string,
-): Promise<VoiceProfile> {
-  return requestJson<VoiceProfile>(
-    `/api/voices/${encodeURIComponent(voiceId)}/archive`,
+): Promise<{ deleted: boolean; voice_id: string }> {
+  return requestJson<{ deleted: boolean; voice_id: string }>(
+    `/api/voices/${encodeURIComponent(voiceId)}`,
     {
-      method: "POST",
+      method: "DELETE",
       tenantId,
     },
   );

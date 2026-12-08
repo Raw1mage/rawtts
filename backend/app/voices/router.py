@@ -218,6 +218,21 @@ def create_voice_router(
         except RawTTSError as exc:
             return _error_response(exc)
 
+    @api.delete("/voices/{voice_id}", dependencies=protected_deps)
+    async def delete_voice(
+        voice_id: str,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            deleted = await voice_service.delete_voice(voice_id, tenant_id)
+            return JSONResponse(
+                status_code=200,
+                content={"deleted": True, "voice_id": deleted.voice_id},
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
     @api.get("/invites/{token}")
     async def get_invite(token: str) -> JSONResponse:
         try:

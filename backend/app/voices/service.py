@@ -155,6 +155,10 @@ class VoiceService:
         voice.updated_at = utc_now()
         return await self._repo.update_voice(voice)
 
+    async def delete_voice(self, voice_id: str, tenant_id: str) -> VoiceProfile:
+        """Permanently delete a voice profile and its dependent records."""
+        return await self._repo.delete_voice(voice_id, tenant_id=tenant_id)
+
     async def create_invite(
         self,
         voice_id: str,

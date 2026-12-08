@@ -326,3 +326,21 @@ async def test_direct_sample_ingest_without_invite(tmp_path: Path) -> None:
     assert res.voice.consent_verified_at is not None
     assert -24.5 <= res.metrics.lufs <= -21.5
     assert "/blobs/" in res.preview_url
+
+
+@pytest.mark.asyncio
+async def test_delete_voice_removes_record(tmp_path: Path) -> None:
+    cfg = StorageConfig.from_env(
+        {
+            "RAWTTS_DATA_DIR": str(tmp_path),
+            "RAWTTS_SIGNING_SECRET": "test-del-secret-0123456789abcdef",
+        }
+    )
+    bundle = create_storage_bundle(cfg)
+    voice_svc = VoiceService(bundle.voice_repo)
+    voice = await voice_svc.create_voice("t1", "Delete Me", [LanguageTag.ZH_TW])
+    await voice_svc.create_invite(voice.voice_id, "t1", ttl_hours=1)
+
+    deleted = await voice_svc.delete_voice(voice.voice_id, "t1")
+    assert deleted.voice_id == voice.voice_id
+    assert await voice_svc.list_voices(tenant_id="t1") == []

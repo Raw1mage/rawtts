@@ -10,7 +10,7 @@ import { DirectSampleModal } from "@/components/DirectSampleModal";
 import { VoiceTable } from "@/components/VoiceTable";
 import {
   ApiError,
-  archiveVoice,
+  deleteVoice,
   createVoice,
   createVoiceInvite,
   fetchHealth,
@@ -185,16 +185,24 @@ export default function StudioPage() {
     }
   };
 
-  const handleArchive = async (voice: VoiceProfile) => {
+  const handleDelete = async (voice: VoiceProfile) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`確定要永久刪除聲線「${voice.display_name}」嗎？`)
+    ) {
+      return;
+    }
     try {
-      const updated = await archiveVoice(tenantId, voice.voice_id);
-      setVoices((prev) =>
-        prev.map((v) => (v.voice_id === updated.voice_id ? updated : v)),
-      );
-      notify(`已封存 ${updated.display_name}`);
+      await deleteVoice(tenantId, voice.voice_id);
+      setVoices((prev) => prev.filter((v) => v.voice_id !== voice.voice_id));
+      if (selectedVoiceId === voice.voice_id) {
+        setDrawerOpen(false);
+        setSelectedVoiceId(null);
+      }
+      notify(`已刪除 ${voice.display_name}`);
     } catch (err) {
       const msg =
-        err instanceof ApiError ? `[${err.errorCode}] ${err.message}` : "封存失敗";
+        err instanceof ApiError ? `[${err.errorCode}] ${err.message}` : "刪除失敗";
       notify(msg, true);
     }
   };
@@ -284,12 +292,8 @@ export default function StudioPage() {
               setDrawerOpen(true);
             }}
             onOpenSample={(voice) => setSampleTarget(voice)}
-            onGenerateInvite={(voice) => {
-              setInviteTarget(voice);
-              setInviteResult(null);
-            }}
             onPublishVoice={(voice) => void handlePublish(voice)}
-            onArchiveVoice={(voice) => void handleArchive(voice)}
+            onDeleteVoice={(voice) => void handleDelete(voice)}
           />
         </main>
 

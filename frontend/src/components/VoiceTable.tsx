@@ -10,9 +10,8 @@ interface VoiceTableProps {
   loading: boolean;
   onSelectVoice: (voice: VoiceProfile) => void;
   onOpenSample: (voice: VoiceProfile) => void;
-  onGenerateInvite: (voice: VoiceProfile) => void;
   onPublishVoice: (voice: VoiceProfile) => void;
-  onArchiveVoice: (voice: VoiceProfile) => void;
+  onDeleteVoice: (voice: VoiceProfile) => void;
 }
 
 function statusBadgeClass(status: VoiceStatus): string {
@@ -28,9 +27,8 @@ export function VoiceTable({
   loading,
   onSelectVoice,
   onOpenSample,
-  onGenerateInvite,
   onPublishVoice,
-  onArchiveVoice,
+  onDeleteVoice,
 }: VoiceTableProps) {
   const tableRef = useRef<HTMLDivElement>(null);
 
@@ -194,17 +192,6 @@ export function VoiceTable({
                         <button
                           type="button"
                           className="overflow-item"
-                          disabled={v.status === "ARCHIVED"}
-                          onClick={(e) => {
-                            closeMenuFromChild(e);
-                            onGenerateInvite(v);
-                          }}
-                        >
-                          產生錄音邀請連結
-                        </button>
-                        <button
-                          type="button"
-                          className="overflow-item"
                           disabled={v.status !== "PREVIEW_READY"}
                           onClick={(e) => {
                             closeMenuFromChild(e);
@@ -216,13 +203,13 @@ export function VoiceTable({
                         <button
                           type="button"
                           className="overflow-item"
-                          disabled={v.status === "ARCHIVED"}
+                          style={{ color: "var(--danger, #f87171)" }}
                           onClick={(e) => {
                             closeMenuFromChild(e);
-                            onArchiveVoice(v);
+                            onDeleteVoice(v);
                           }}
                         >
-                          封存聲線 (Archive)
+                          刪除聲線
                         </button>
                       </div>
                     </details>
