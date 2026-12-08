@@ -153,18 +153,18 @@ export function DirectSampleModal({
       }}
     >
       <div
-        className="modal-card"
-        style={{ width: "min(620px, 100%)", maxHeight: "90vh", overflowY: "auto" }}
+        className="modal-panel modal-panel-wide"
+        style={{ maxHeight: "90dvh", overflowY: "auto" }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="錄音與音檔上傳"
       >
-        <div className="modal-header">
+        <div className="modal-head">
           <span>錄音 / 上傳音檔 — {voice.display_name}</span>
           <button
             type="button"
-            className="btn"
+            className="action-btn"
             disabled={recording || submitting}
             onClick={onClose}
           >
@@ -178,12 +178,12 @@ export function DirectSampleModal({
               最佳語音訓練用稿（建議安靜環境朗讀 10–20 秒，涵蓋國語四聲與中英混讀）
             </span>
             <div
-              className="code-block"
               style={{
-                padding: "10px 12px",
+                border: "1px solid var(--border)",
+                background: "var(--bg)",
+                padding: "12px 14px",
                 lineHeight: 1.65,
-                marginBottom: 8,
-                fontSize: 13,
+                fontSize: 15,
               }}
             >
               {DEFAULT_TRAINING_SCRIPT_LINES.map((line, i) => (
@@ -195,8 +195,8 @@ export function DirectSampleModal({
             <label className="field">
               <span className="field-label">實際唸出的逐字稿（可微調）</span>
               <textarea
-                className="textarea"
-                rows={3}
+                className="textarea-ctrl textarea-script"
+                rows={6}
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
                 required
@@ -204,10 +204,10 @@ export function DirectSampleModal({
             </label>
           </div>
 
-          <div className="row-actions" style={{ marginBottom: 4 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
             <button
               type="button"
-              className={`btn ${mode === "record" ? "btn-primary" : ""}`}
+              className={`action-btn ${mode === "record" ? "action-btn-primary" : ""}`}
               disabled={recording}
               onClick={() => setMode("record")}
             >
@@ -215,7 +215,7 @@ export function DirectSampleModal({
             </button>
             <button
               type="button"
-              className={`btn ${mode === "upload" ? "btn-primary" : ""}`}
+              className={`action-btn ${mode === "upload" ? "action-btn-primary" : ""}`}
               disabled={recording}
               onClick={() => setMode("upload")}
             >
@@ -227,9 +227,8 @@ export function DirectSampleModal({
             <div
               style={{
                 border: "1px solid var(--border)",
-                borderRadius: 6,
                 padding: 12,
-                background: "var(--surface-alt, rgba(255,255,255,0.02))",
+                background: "var(--surface-2)",
               }}
             >
               <div
@@ -244,7 +243,7 @@ export function DirectSampleModal({
                 {!recording ? (
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="action-btn action-btn-primary"
                     onClick={() => void handleStartRecord()}
                   >
                     開始錄音
@@ -252,7 +251,7 @@ export function DirectSampleModal({
                 ) : (
                   <button
                     type="button"
-                    className="btn btn-danger"
+                    className="action-btn action-btn-danger"
                     onClick={() => void handleStopRecord()}
                   >
                     停止錄音 ({telemetry.durationSec.toFixed(1)}s)
@@ -270,8 +269,8 @@ export function DirectSampleModal({
             <div
               style={{
                 border: "1px solid var(--border)",
-                borderRadius: 6,
                 padding: 12,
+                background: "var(--surface-2)",
               }}
             >
               <label className="field">
@@ -297,21 +296,27 @@ export function DirectSampleModal({
           {errorMsg && (
             <div
               style={{
-                color: "var(--danger, #f87171)",
+                color: "var(--err)",
                 fontSize: 13,
-                padding: "6px 8px",
-                border: "1px solid currentColor",
-                borderRadius: 4,
+                padding: "8px 10px",
+                border: "1px solid var(--err)",
               }}
             >
               {errorMsg}
             </div>
           )}
 
-          <div className="modal-footer">
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 8,
+              marginTop: 4,
+            }}
+          >
             <button
               type="button"
-              className="btn"
+              className="action-btn"
               disabled={recording || submitting}
               onClick={onClose}
             >
@@ -319,7 +324,7 @@ export function DirectSampleModal({
             </button>
             <button
               type="submit"
-              className="btn btn-primary"
+              className="action-btn action-btn-primary"
               disabled={!audioBlob || recording || submitting}
             >
               {submitting ? "音質檢核與上傳中..." : "送出音訊並啟用聲線"}

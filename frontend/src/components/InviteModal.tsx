@@ -46,7 +46,10 @@ export function InviteModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-panel modal-panel-wide"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-head">
           <span>錄音邀請連結 — {voice.display_name}</span>
           <button
@@ -77,15 +80,15 @@ export function InviteModal({
                 />
               </label>
 
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              <label className="field">
+                <span className="field-label">
                   提詞機腳本 (每行一句)
                 </span>
                 <textarea
-                  rows={4}
+                  rows={8}
                   value={scriptText}
                   onChange={(e) => setScriptText(e.target.value)}
-                  className="textarea-ctrl"
+                  className="textarea-ctrl textarea-script"
                 />
               </label>
 

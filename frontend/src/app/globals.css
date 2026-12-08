@@ -197,6 +197,17 @@ button:disabled {
   background: var(--accent);
 }
 
+.action-btn-danger {
+  background: var(--err);
+  border-color: var(--err);
+  color: #ffffff;
+}
+
+.action-btn-danger:hover:not(:disabled) {
+  opacity: 0.92;
+  background: var(--err);
+}
+
 /* Workspace Body */
 .workspace-main {
   display: flex;
@@ -232,13 +243,41 @@ button:disabled {
 }
 
 .input-ctrl,
-.select-ctrl,
-.textarea-ctrl {
+.select-ctrl {
   background: var(--bg);
   border: 1px solid var(--border);
   padding: 6px 10px;
   color: var(--text);
   min-height: 36px;
+}
+
+.textarea-ctrl {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.65;
+  resize: vertical;
+  min-height: 76px;
+}
+
+.textarea-script {
+  min-height: 180px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.field-label {
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 .input-ctrl:focus,
@@ -486,6 +525,10 @@ button:disabled {
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
+}
+
+.modal-panel-wide {
+  max-width: min(640px, 94vw);
 }
 
 .modal-head {

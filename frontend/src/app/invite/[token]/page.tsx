@@ -412,13 +412,13 @@ export default function InviteRecorderPage() {
                 </>
               )}
 
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              <label className="field">
+                <span className="field-label">
                   參考音檔逐字稿 (可微調以符合實際朗讀內容)
                 </span>
                 <textarea
-                  rows={3}
-                  className="textarea-ctrl"
+                  rows={6}
+                  className="textarea-ctrl textarea-script"
                   value={refTranscript}
                   onChange={(e) => setRefTranscript(e.target.value)}
                 />
