@@ -1,0 +1,74 @@
+services:
+  fish-speech:
+    image: ${FISH_SPEECH_IMAGE:-fishaudio/fish-speech:latest-server-cuda}
+    restart: unless-stopped
+    volumes:
+      - ./checkpoints:/app/checkpoints
+      - ./references:/app/references
+    environment:
+      LLAMA_CHECKPOINT_PATH: ${LLAMA_CHECKPOINT_PATH:-checkpoints/openaudio-s1-mini}
+      DECODER_CHECKPOINT_PATH: ${DECODER_CHECKPOINT_PATH:-checkpoints/openaudio-s1-mini/codec.pth}
+      DECODER_CONFIG_NAME: ${DECODER_CONFIG_NAME:-modded_dac_vq}
+      COMPILE: ${COMPILE:-0}
+    command:
+      - /bin/sh
+      - -lc
+      - |
+        set -eu
+        COMPILE_FLAG=""
+        case "$${COMPILE:-0}" in
+          1|true|TRUE|yes|YES) COMPILE_FLAG="--compile" ;;
+        esac
+        exec python3 tools/api_server.py \
+          --listen 0.0.0.0:8080 \
+          --llama-checkpoint-path "$${LLAMA_CHECKPOINT_PATH}" \
+          --decoder-checkpoint-path "$${DECODER_CHECKPOINT_PATH}" \
+          --decoder-config-name "$${DECODER_CONFIG_NAME}" \
+          $${COMPILE_FLAG}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/v1/health', timeout=5)",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  rawtts-adapter:
+    build:
+      context: ./adapter
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      fish-speech:
+        condition: service_healthy
+    ports:
+      - "${RAWTTS_WORKER_PORT:-8116}:8090"
+    environment:
+      FISH_SPEECH_BASE_URL: http://fish-speech:8080
+      FISH_SPEECH_WIRE_FORMAT: ${FISH_SPEECH_WIRE_FORMAT:-msgpack}
+      FISH_SPEECH_TIMEOUT_SEC: ${FISH_SPEECH_TIMEOUT_SEC:-120}
+      WARMUP_SYNTH_TEXT: ${WARMUP_SYNTH_TEXT:-}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=5)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

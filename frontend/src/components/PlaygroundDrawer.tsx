@@ -20,6 +20,9 @@ import { IconClose, IconPlus } from "./Icons";
 interface PlaygroundDrawerProps {
   voice: VoiceProfile | null;
   tenantId: string;
+  defaultProvider: ProviderName;
+  providerReady: boolean;
+  providerDetail: string;
   latestProgress: JobProgressEvent | null;
   onClose: () => void;
   onVoiceUpdated: (voice: VoiceProfile) => void;
@@ -43,16 +46,27 @@ const PROVIDERS: ProviderName[] = [
   "vgpumcp-slot",
 ];
 
+const PROVIDER_LABELS: Record<ProviderName, string> = {
+  mock: "mock（測試波形 · 非真實人聲）",
+  "http-worker": "http-worker（自架 GPU 推論節點）",
+  "dginfra-batch": "dginfra-batch（ModaOne 批次 GPU）",
+  "vgpumcp-slot": "vgpumcp-slot（Colab GPU 槽位）",
+};
+
 export function PlaygroundDrawer({
   voice,
   tenantId,
+  defaultProvider,
+  providerReady,
+  providerDetail,
   latestProgress,
   onClose,
   onVoiceUpdated,
   onNotify,
 }: PlaygroundDrawerProps) {
   const [tab, setTab] = useState<"single" | "deck">("single");
-  const [provider, setProvider] = useState<ProviderName>("mock");
+  const [provider, setProvider] = useState<ProviderName>(defaultProvider);
+  const [providerOverridden, setProviderOverridden] = useState(false);
   const [speed, setSpeed] = useState(1.0);
   const [text, setText] = useState(
     "歡迎使用 RawTTS 台灣語音工作站。[0.5s] 我們支援專案簡報與中英混讀合成。",
@@ -76,13 +90,21 @@ export function PlaygroundDrawer({
   useEffect(() => {
     if (!voice) return;
     setSpeed(voice.default_speed || 1.0);
+    setProviderOverridden(false);
+    setProvider(defaultProvider);
     const entries = Object.entries(voice.pronunciation_dict || {}).map(
       ([term, reading]) => ({ term, reading }),
     );
     setDictRows(entries);
     setSingleResult(null);
     setDeckResult(null);
-  }, [voice]);
+  }, [voice, defaultProvider]);
+
+  useEffect(() => {
+    if (!providerOverridden) {
+      setProvider(defaultProvider);
+    }
+  }, [defaultProvider, providerOverridden]);
 
   if (!voice) return null;
 
@@ -218,27 +240,32 @@ export function PlaygroundDrawer({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr",
+            gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
             gap: 8,
           }}
         >
-          <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
             <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
               GPU Satellite
             </span>
             <select
               className="select-ctrl"
+              style={{ width: "100%", minWidth: 0 }}
               value={provider}
-              onChange={(e) => setProvider(e.target.value as ProviderName)}
+              onChange={(e) => {
+                setProviderOverridden(true);
+                setProvider(e.target.value as ProviderName);
+              }}
             >
               {PROVIDERS.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {PROVIDER_LABELS[p]}
+                  {p === defaultProvider ? " ★ 伺服器預設" : ""}
                 </option>
               ))}
             </select>
           </label>
-          <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
             <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
               語速 ({speed.toFixed(2)}x)
             </span>
@@ -253,6 +280,20 @@ export function PlaygroundDrawer({
             />
           </label>
         </div>
+
+        {provider === "mock" ? (
+          <div style={{ fontSize: 12, color: "var(--warn)" }}>
+            目前使用 mock 測試波形（非克隆人聲）；真實 GPU 克隆請切換為 http-worker。
+          </div>
+        ) : provider !== defaultProvider ? (
+          <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            已覆寫伺服器預設（目前伺服器預設：{defaultProvider}）。
+          </div>
+        ) : !providerReady && providerDetail ? (
+          <div style={{ fontSize: 12, color: "var(--warn)" }}>
+            伺服器預設 {defaultProvider} 尚未就緒：{providerDetail}
+          </div>
+        ) : null}
 
         {tab === "single" ? (
           <>

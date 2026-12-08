@@ -1,0 +1,130 @@
+{
+  "diagram_title": "Fish Speech RTX 3090 GPU Worker & RawTTS Adapter",
+  "node_reference": "A0",
+  "activities": [
+    {
+      "id": "A1",
+      "title": "Specification & Contract",
+      "description": "Define 2-container RTX 3090 architecture, RawTTS HttpWorkerProvider wire contract, and Fish Speech /v1/tts protocol.",
+      "decomposition": null,
+      "modules": [
+        {
+          "path": "plans/gpu_fish-speech-worker/spec.md",
+          "responsibility": "Normative requirements and acceptance scenarios for Fish Speech GPU satellite.",
+          "exports": []
+        },
+        {
+          "path": "plans/gpu_fish-speech-worker/design.md",
+          "responsibility": "Architecture decisions, VRAM budget, and error-handling trade-offs.",
+          "exports": []
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "RTX 3090 Worker Stack",
+      "description": "Package fish-speech CUDA server, FastAPI rawtts-adapter bridge, model downloader, and Control Plane timeout alignment.",
+      "decomposition": null,
+      "modules": [
+        {
+          "path": "deploy/gpu-worker-fish-speech/docker-compose.yml",
+          "responsibility": "Orchestrate fish-speech GPU container and rawtts-adapter bridge.",
+          "exports": []
+        },
+        {
+          "path": "deploy/gpu-worker-fish-speech/adapter/app.py",
+          "responsibility": "Translate /health, /warmup, /synthesize to Fish Speech /v1/health and /v1/tts with WAV assembly.",
+          "exports": [
+            "create_app",
+            "app"
+          ]
+        },
+        {
+          "path": "backend/app/synthesis/providers/router.py",
+          "responsibility": "HttpWorkerProvider client with RAWTTS_HTTP_WORKER_TIMEOUT_SEC override.",
+          "exports": [
+            "HttpWorkerProvider"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Deterministic Verification",
+      "description": "Verify msgpack/json wire translation, PCM silence insertion, fail-loud errors, and compose syntax.",
+      "decomposition": null,
+      "modules": [
+        {
+          "path": "backend/tests/test_fish_speech_adapter.py",
+          "responsibility": "Unit and loopback integration tests for rawtts-adapter and HttpWorkerProvider.",
+          "exports": []
+        }
+      ]
+    }
+  ],
+  "arrows": [
+    {
+      "id": "AR1",
+      "source": "EXTERNAL",
+      "target": "A1:input",
+      "type": "input",
+      "label": "RTX 3090 & Fish Speech Requirements"
+    },
+    {
+      "id": "AR2",
+      "source": "EXTERNAL",
+      "target": "A1:control",
+      "type": "control",
+      "label": "HttpWorkerProvider Wire Contract"
+    },
+    {
+      "id": "AR3",
+      "source": "EXTERNAL",
+      "target": "A1:mechanism",
+      "type": "mechanism",
+      "label": "plan-builder"
+    },
+    {
+      "id": "AR4",
+      "source": "A1:output",
+      "target": "A2:control",
+      "type": "control",
+      "label": "Adapter Spec & DD-1..DD-4"
+    },
+    {
+      "id": "AR5",
+      "source": "A1:output",
+      "target": "A3:control",
+      "type": "control",
+      "label": "Acceptance Criteria"
+    },
+    {
+      "id": "AR6",
+      "source": "EXTERNAL",
+      "target": "A2:mechanism",
+      "type": "mechanism",
+      "label": "FastAPI + Docker Compose"
+    },
+    {
+      "id": "AR7",
+      "source": "A2:output",
+      "target": "A3:input",
+      "type": "input",
+      "label": "Adapter & Compose Artifacts"
+    },
+    {
+      "id": "AR8",
+      "source": "EXTERNAL",
+      "target": "A3:mechanism",
+      "type": "mechanism",
+      "label": "pytest + docker compose config"
+    },
+    {
+      "id": "AR9",
+      "source": "A3:output",
+      "target": "EXTERNAL",
+      "type": "output",
+      "label": "Verified Worker Package"
+    }
+  ]
+}

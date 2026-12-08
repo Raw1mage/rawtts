@@ -301,6 +301,9 @@ export default function StudioPage() {
           <PlaygroundDrawer
             voice={selectedVoice}
             tenantId={tenantId}
+            defaultProvider={health?.default_provider ?? "mock"}
+            providerReady={health?.provider_health.ready ?? false}
+            providerDetail={health?.provider_health.detail ?? ""}
             latestProgress={latestProgress}
             onClose={() => setDrawerOpen(false)}
             onVoiceUpdated={(updated) => {

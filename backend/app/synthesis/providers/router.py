@@ -174,20 +174,24 @@ class MockInferenceProvider:
 
 
 class HttpWorkerProvider:
-    """Async HTTP client targeting a Qwen3-TTS Docker worker (RAWTTS_HTTP_WORKER_URL)."""
+    """Async HTTP client targeting a Fish Speech / GPU HTTP TTS worker (RAWTTS_HTTP_WORKER_URL)."""
 
     def __init__(
         self,
         base_url: str | None = None,
         *,
-        timeout_sec: float = 60.0,
+        timeout_sec: float | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         env_url = os.environ.get("RAWTTS_HTTP_WORKER_URL") or os.environ.get(
             "RAWTTS_WORKER_URL", ""
         )
         self._base_url = (base_url if base_url is not None else env_url).strip().rstrip("/")
-        self._timeout_sec = timeout_sec
+        if timeout_sec is not None:
+            self._timeout_sec = timeout_sec
+        else:
+            raw_timeout = os.environ.get("RAWTTS_HTTP_WORKER_TIMEOUT_SEC", "120.0").strip()
+            self._timeout_sec = float(raw_timeout) if raw_timeout else 120.0
         self._transport = transport
 
     @property
