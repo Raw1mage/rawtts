@@ -45,8 +45,16 @@ def _make_clean_wav(duration_sec: float = 10.5, sample_rate: int = 24000) -> byt
     return buf.getvalue()
 
 
-def _make_short_wav(duration_sec: float = 1.8, sample_rate: int = 24000) -> bytes:
-    return _make_clean_wav(duration_sec=duration_sec, sample_rate=sample_rate)
+def _make_silent_wav(duration_sec: float = 1.8, sample_rate: int = 24000) -> bytes:
+    total = int(sample_rate * duration_sec)
+    pcm = np.zeros(total, dtype=np.int16)
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm.tobytes())
+    return buf.getvalue()
 
 
 def _make_clipped_wav(duration_sec: float = 6.0, sample_rate: int = 24000) -> bytes:
@@ -158,7 +166,7 @@ async def test_full_voice_to_mcp_flow(tmp_path: Path) -> None:
             assert pub_resp.json()["voice"]["status"] == "PUBLISHED"
 
             # ------------------------------------------------------------------
-            # TV-02: Too-short / clipped WAV rejected with 422 and zero mutation
+            # TV-02: Pure-silence / clipped WAV rejected with 422 and zero mutation
             # ------------------------------------------------------------------
             tv02 = vectors["TV-02"]
             bad_voice = await client.post(
@@ -173,18 +181,22 @@ async def test_full_voice_to_mcp_flow(tmp_path: Path) -> None:
             assert bad_inv.status_code == 201
             bad_inv_data = bad_inv.json()
 
-            bad_wav = _make_short_wav(
+            bad_wav = _make_silent_wav(
                 duration_sec=float(tv02["input"]["duration_sec"]),
+                sample_rate=int(tv02["input"]["sample_rate"]),
+            )
+            good_consent = _make_clean_wav(
+                duration_sec=2.0,
                 sample_rate=int(tv02["input"]["sample_rate"]),
             )
             bad_up = await client.post(
                 f"/api/invites/{bad_inv_data['invite_token']}/upload",
                 files={
                     "reference_audio": ("bad_ref.wav", bad_wav, "audio/wav"),
-                    "consent_audio": ("bad_consent.wav", bad_wav, "audio/wav"),
+                    "consent_audio": ("good_consent.wav", good_consent, "audio/wav"),
                 },
                 data={
-                    "ref_transcript": "太短",
+                    "ref_transcript": "靜音",
                     "consent_code": bad_inv_data["consent_code"],
                 },
             )

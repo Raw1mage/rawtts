@@ -67,6 +67,7 @@ flowchart LR
 - **Rationale**: Aligns with fleet frontend and visual feedback standards while keeping zero visual footprint for external unpaired visitors.
 - **DD-8**: Open-by-default self-hosted auth: when RAWTTS_API_TOKEN is unset or empty (default), /api/*, /api/events, /v1/audio/speech, and /mcp allow unauthenticated requests directly without 401; HMAC blob signature verification (RAWTTS_SIGNING_SECRET) and spoken consent gates remain enforced.
 - **DD-9**: Add direct Studio mic recording and WAV upload endpoint (POST /api/voices/{voice_id}/upload) with optimal TW-Mandarin+EN training script so users can record or upload directly on the main Studio page without invite links.
+- **DD-10**: Remove the 5.0-30.0s min/max audio duration cap in AudioIngestService so any non-empty WAV with detectable active speech is accepted regardless of duration, while keeping silence, clipping, format, and SNR gates intact.
 
 ## Risks / Trade-offs
 

@@ -21,7 +21,7 @@
   {
     "id": "TV-02",
     "category": "voice_onboarding_negative",
-    "description": "Clipped or too-short WAV upload is rejected with typed error and zero DB mutation",
+    "description": "Clipped or pure-silence WAV upload is rejected with typed error and zero DB mutation",
     "input": {
       "invite_status": "ACTIVE",
       "sample_rate": 24000,
@@ -32,7 +32,7 @@
       "consent_code_present": true
     },
     "expected": {
-      "outcome": "failed",
+      "outcome": "empty",
       "error_code": "AUDIO_TOO_SHORT",
       "http_status": 422,
       "voice_status_unchanged": true

@@ -339,7 +339,7 @@ export default function InviteRecorderPage() {
             {/* Step 2: Teleprompter Reference Recording */}
             <section className="panel-box">
               <div style={{ fontWeight: 600 }}>
-                步驟 2：朗讀提詞機腳本 (建議 5–30 秒，保持安靜環境 SNR &ge; 18 dB)
+                步驟 2：朗讀提詞機腳本 (保持安靜環境 SNR &ge; 18 dB)
               </div>
               <div
                 style={{

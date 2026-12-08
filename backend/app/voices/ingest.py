@@ -16,9 +16,6 @@ from app.storage.repository import VoiceRepository
 from app.voices.service import VoiceService
 
 MIN_SAMPLE_RATE = 16000
-MIN_DURATION_SEC = 5.0
-MAX_DURATION_SEC = 30.0
-MIN_CONSENT_DURATION_SEC = 1.0
 CLIPPING_THRESHOLD = 0.99
 MAX_CONSECUTIVE_CLIPPED_SAMPLES = 5
 MIN_SNR_DB = 18.0
@@ -125,8 +122,6 @@ def _compute_frame_rms(samples: np.ndarray, sample_rate: int) -> np.ndarray:
 def _analyze_and_normalize(
     raw_bytes: bytes,
     *,
-    min_duration_sec: float = MIN_DURATION_SEC,
-    max_duration_sec: float = MAX_DURATION_SEC,
     enforce_snr: bool = True,
 ) -> tuple[bytes, AudioMetrics]:
     """Validate WAV quality gates and normalize loudness to -23 LUFS."""
@@ -137,6 +132,14 @@ def _analyze_and_normalize(
             "Audio hits digital full scale (>= 0.99) across > 5 consecutive samples",
         )
 
+    duration_sec = float(len(samples) / sample_rate)
+    if duration_sec <= 0.0:
+        raise RawTTSError(
+            ErrorCode.AUDIO_TOO_SHORT,
+            "Uploaded WAV has zero duration",
+            outcome=OutcomeClass.EMPTY,
+        )
+
     frame_rms = _compute_frame_rms(samples, sample_rate)
     active_mask = frame_rms >= ACTIVE_FRAME_RMS_FLOOR
     if not np.any(active_mask):
@@ -144,13 +147,6 @@ def _analyze_and_normalize(
             ErrorCode.AUDIO_TOO_SHORT,
             "Uploaded WAV contained pure silence (0 active speech frames)",
             outcome=OutcomeClass.EMPTY,
-        )
-
-    duration_sec = float(len(samples) / sample_rate)
-    if duration_sec < min_duration_sec or duration_sec > max_duration_sec:
-        raise RawTTSError(
-            ErrorCode.AUDIO_TOO_SHORT,
-            f"Audio duration {duration_sec:.2f}s outside allowed [{min_duration_sec:.1f}s, {max_duration_sec:.1f}s]",
         )
 
     noise_rms = max(float(np.percentile(frame_rms, 10)), 1e-7)
@@ -226,14 +222,10 @@ class AudioIngestService:
         # Validate consent and reference clips BEFORE any DB/blob mutation
         norm_consent_wav, _ = _analyze_and_normalize(
             consent_wav,
-            min_duration_sec=MIN_CONSENT_DURATION_SEC,
-            max_duration_sec=MAX_DURATION_SEC,
             enforce_snr=False,
         )
         norm_ref_wav, metrics = _analyze_and_normalize(
             reference_wav,
-            min_duration_sec=MIN_DURATION_SEC,
-            max_duration_sec=MAX_DURATION_SEC,
             enforce_snr=True,
         )
 
@@ -263,16 +255,12 @@ class AudioIngestService:
         voice = await self._voices.get_voice(voice_id)
         norm_ref_wav, metrics = _analyze_and_normalize(
             reference_wav,
-            min_duration_sec=MIN_DURATION_SEC,
-            max_duration_sec=MAX_DURATION_SEC,
             enforce_snr=True,
         )
         norm_consent_wav: bytes | None = None
         if consent_wav:
             norm_consent_wav, _ = _analyze_and_normalize(
                 consent_wav,
-                min_duration_sec=MIN_CONSENT_DURATION_SEC,
-                max_duration_sec=MAX_DURATION_SEC,
                 enforce_snr=False,
             )
 

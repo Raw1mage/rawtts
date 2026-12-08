@@ -66,7 +66,7 @@ export class ApiError extends Error {
 }
 
 const AUDIO_ERROR_HINTS: Record<string, string> = {
-  AUDIO_TOO_SHORT: "錄音或音檔有效長度需介於 5–30 秒且包含清晰人聲",
+  AUDIO_TOO_SHORT: "音檔內容為空或未偵測到有效人聲，請確認麥克風有收音後重試",
   AUDIO_LOW_SNR:
     "環境雜訊過高或缺少安靜基底（需 SNR ≥ 18 dB；建議錄音前後各保留約 1 秒安靜停頓）",
   AUDIO_CLIPPED:

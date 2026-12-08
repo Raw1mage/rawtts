@@ -206,29 +206,7 @@ async def test_audio_ingest_negative_gates_and_zero_db_mutation(tmp_path: Path) 
         )
     assert err_fmt.value.code == ErrorCode.AUDIO_FORMAT_UNSUPPORTED
 
-    # 2. Too short (< 5s) -> AUDIO_TOO_SHORT
-    short_wav = _synth_pcm16_wav(1.8, speech_amp=0.25, noise_amp=0.001)
-    with pytest.raises(RawTTSError) as err_short:
-        await ingest_svc.ingest_clip(
-            raw_token,
-            reference_wav=short_wav,
-            consent_wav=good_consent,
-            ref_transcript="test",
-        )
-    assert err_short.value.code == ErrorCode.AUDIO_TOO_SHORT
-
-    # 3. Too long (> 30s) -> AUDIO_TOO_SHORT
-    long_wav = _synth_pcm16_wav(31.0, speech_amp=0.25, noise_amp=0.001)
-    with pytest.raises(RawTTSError) as err_long:
-        await ingest_svc.ingest_clip(
-            raw_token,
-            reference_wav=long_wav,
-            consent_wav=good_consent,
-            ref_transcript="test",
-        )
-    assert err_long.value.code == ErrorCode.AUDIO_TOO_SHORT
-
-    # 4. Clipped (> 5 consecutive samples >= 0.99) -> AUDIO_CLIPPED
+    # 2. Clipped (> 5 consecutive samples >= 0.99) -> AUDIO_CLIPPED
     clipped_wav = _synth_pcm16_wav(6.0, speech_amp=0.25, noise_amp=0.001, clip_samples=10)
     with pytest.raises(RawTTSError) as err_clip:
         await ingest_svc.ingest_clip(
@@ -344,3 +322,38 @@ async def test_delete_voice_removes_record(tmp_path: Path) -> None:
     deleted = await voice_svc.delete_voice(voice.voice_id, "t1")
     assert deleted.voice_id == voice.voice_id
     assert await voice_svc.list_voices(tenant_id="t1") == []
+
+
+@pytest.mark.asyncio
+async def test_audio_ingest_accepts_short_and_long_durations(tmp_path: Path) -> None:
+    cfg = StorageConfig.from_env(
+        {
+            "RAWTTS_DATA_DIR": str(tmp_path),
+            "RAWTTS_SIGNING_SECRET": "test-dur-secret-0123456789abcdef",
+        }
+    )
+    bundle = create_storage_bundle(cfg)
+    voice_svc = VoiceService(bundle.voice_repo)
+    ingest_svc = AudioIngestService(bundle.voice_repo, bundle.blob_store, voice_svc)
+
+    voice_short = await voice_svc.create_voice("t1", "Short Clip Voice", [LanguageTag.ZH_TW])
+    short_wav = _synth_pcm16_wav(2.0, speech_amp=0.35, noise_amp=0.001)
+    res_short = await ingest_svc.ingest_direct_sample(
+        voice_short.voice_id,
+        reference_wav=short_wav,
+        ref_transcript="短音檔測試。",
+    )
+    assert res_short.outcome == OutcomeClass.OK
+    assert res_short.voice.status == VoiceStatus.PREVIEW_READY
+    assert res_short.metrics.duration_sec == pytest.approx(2.0, abs=0.05)
+
+    voice_long = await voice_svc.create_voice("t1", "Long Clip Voice", [LanguageTag.ZH_TW])
+    long_wav = _synth_pcm16_wav(35.0, speech_amp=0.35, noise_amp=0.001)
+    res_long = await ingest_svc.ingest_direct_sample(
+        voice_long.voice_id,
+        reference_wav=long_wav,
+        ref_transcript="長音檔測試，超過三十秒。",
+    )
+    assert res_long.outcome == OutcomeClass.OK
+    assert res_long.voice.status == VoiceStatus.PREVIEW_READY
+    assert res_long.metrics.duration_sec == pytest.approx(35.0, abs=0.05)

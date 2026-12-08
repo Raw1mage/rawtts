@@ -45,7 +45,6 @@ export function DirectSampleModal({
   });
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioLabel, setAudioLabel] = useState<string>("");
-  const [audioDurationSec, setAudioDurationSec] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -62,15 +61,10 @@ export function DirectSampleModal({
     };
   }, [previewUrl]);
 
-  function setSampleBlob(
-    blob: Blob,
-    label: string,
-    durationSec: number | null,
-  ) {
+  function setSampleBlob(blob: Blob, label: string) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setAudioBlob(blob);
     setAudioLabel(label);
-    setAudioDurationSec(durationSec);
     setPreviewUrl(URL.createObjectURL(blob));
     setErrorMsg(null);
   }
@@ -98,7 +92,6 @@ export function DirectSampleModal({
       setSampleBlob(
         recorded.blob,
         `麥克風錄音 · ${recorded.metrics.durationSec.toFixed(1)}s`,
-        recorded.metrics.durationSec,
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "停止錄音失敗");
@@ -116,7 +109,6 @@ export function DirectSampleModal({
       setSampleBlob(
         file,
         `${file.name} (${inspected.metrics.durationSec.toFixed(1)}s · ${(file.size / 1024).toFixed(0)} KB)`,
-        inspected.metrics.durationSec,
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "WAV 檔案格式無效");
@@ -131,15 +123,6 @@ export function DirectSampleModal({
     }
     if (!transcript.trim()) {
       setErrorMsg("請填入對應的朗讀文稿（逐字稿）。");
-      return;
-    }
-    if (
-      audioDurationSec !== null &&
-      (audioDurationSec < 5.0 || audioDurationSec > 30.0)
-    ) {
-      setErrorMsg(
-        `音檔長度為 ${audioDurationSec.toFixed(1)} 秒，需介於 5.0–30.0 秒之間。`,
-      );
       return;
     }
 
@@ -283,8 +266,8 @@ export function DirectSampleModal({
 
                 <span className="cell-subline">
                   {recording
-                    ? `錄音中 ${telemetry.durationSec.toFixed(1)}s${telemetry.durationSec < 5 ? " (需 ≥ 5s)" : telemetry.durationSec > 30 ? " (超過 30s!)" : ""} · 峰值 ${telemetry.peakDbfs.toFixed(1)} dBFS${telemetry.clipping ? " (過大爆音!)" : ""}`
-                    : "建議 5–30 秒（前後保留約 1 秒安靜停頓）、距離麥克風 15–20 cm"}
+                    ? `錄音中 ${telemetry.durationSec.toFixed(1)}s · 峰值 ${telemetry.peakDbfs.toFixed(1)} dBFS${telemetry.clipping ? " (過大爆音!)" : ""}`
+                    : "建議前後保留約 1 秒安靜停頓、距離麥克風 15–20 cm"}
                 </span>
               </div>
             </div>
@@ -298,7 +281,7 @@ export function DirectSampleModal({
             >
               <label className="field">
                 <span className="field-label">
-                  選擇 WAV 音檔（16/24-bit PCM WAV、取樣率 ≥ 16kHz、長度 5–30 秒）
+                  選擇 WAV 音檔（16/24-bit PCM WAV、取樣率 ≥ 16kHz）
                 </span>
                 <input
                   type="file"
@@ -313,12 +296,6 @@ export function DirectSampleModal({
             <div className="field" style={{ gap: 6 }}>
               <span className="field-label">已就緒音訊：{audioLabel}</span>
               <audio controls src={previewUrl} style={{ width: "100%" }} />
-              {audioDurationSec !== null &&
-                (audioDurationSec < 5.0 || audioDurationSec > 30.0) && (
-                  <span style={{ fontSize: 12, color: "var(--warn)" }}>
-                    目前音訊長度為 {audioDurationSec.toFixed(1)} 秒，需介於 5.0–30.0 秒才可通過檢核。
-                  </span>
-                )}
             </div>
           )}
 
