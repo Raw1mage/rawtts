@@ -99,3 +99,9 @@ flowchart LR
 | `A5` | `scripts/verify_release.py` | facade | Release verification runner |
 | `A51` | `deploy/build_check.py` | leaf | Dockerlab compose/image contract verifier |
 | `A52` | `backend/tests/test_e2e_mcp.py` | leaf | Full E2E REST + MCP + negative security test suite |
+
+## Code anchors
+
+- `backend/app/storage/factory.py` — `create_storage_bundle` — A3 storage bundle factory and env config loader
+- `backend/app/storage/repository.py` — `SQLiteVoiceRepository,SQLiteJobRepository` — A31 SQLite WAL repositories with Phase 2/3 extension columns
+- `backend/app/storage/blob_store.py` — `LocalBlobStore` — A32 LocalFS BlobStore with SHA-256 integrity, traversal guard, and HMAC URLs

@@ -4,9 +4,9 @@ All tasks below map 1:1 to `idef0.json` activities (`A1`..`A5`). Close every com
 
 ## 1. Storage & Domain Contracts (`A3`)
 
-- [ ] 1.1 Implement storage factory and environment config loader (`SQLite + LocalFS` default, `PostgreSQL + S3/R2/ModaOne S3` config hooks) — artifact: backend/app/storage/factory.py
-- [ ] 1.2 Implement `VoiceRepository` and `JobRepository` on SQLite (WAL mode) with Phase 2 LoRA and Phase 3 singing nullable columns — artifact: backend/app/storage/repository.py
-- [ ] 1.3 Implement `BlobStore` protocol and `LocalBlobStore` with SHA-256 verification, path-traversal guard, and HMAC expiring download URLs — artifact: backend/app/storage/blob_store.py
+- [x] 1.1 Implement storage factory and environment config loader (`SQLite + LocalFS` default, `PostgreSQL + S3/R2/ModaOne S3` config hooks) — artifact: backend/app/storage/factory.py
+- [x] 1.2 Implement `VoiceRepository` and `JobRepository` on SQLite (WAL mode) with Phase 2 LoRA and Phase 3 singing nullable columns — artifact: backend/app/storage/repository.py
+- [x] 1.3 Implement `BlobStore` protocol and `LocalBlobStore` with SHA-256 verification, path-traversal guard, and HMAC expiring download URLs — artifact: backend/app/storage/blob_store.py
 
 ## 2. Voice Lifecycle & No-Login Invite Capture (`A1`)
 

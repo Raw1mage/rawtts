@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "state": "planned",
+  "state": "implementing",
   "profile": [],
   "history": [
     {
@@ -26,6 +26,14 @@
       "by": "pkcs12",
       "mode": "promote",
       "reason": "Full software profile tasks.md, handoff.md, test-vectors.json, observability.md validated with 0 blockers"
+    },
+    {
+      "from": "planned",
+      "to": "implementing",
+      "at": "2026-12-08T16:54:25.752Z",
+      "by": "pkcs12",
+      "mode": "promote",
+      "reason": "Duty officer seated and kicking off Phase 1 implementation (Wave 1: A3 Storage & Domain Contracts)"
     }
   ],
   "tasks_contract": {
