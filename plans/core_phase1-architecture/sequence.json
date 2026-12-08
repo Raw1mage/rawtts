@@ -1,0 +1,75 @@
+[
+  {
+    "title": "SEQ-1: Voice Onboarding, No-Login Invite Recording, Verification & Publish",
+    "participants": [
+      "Operator",
+      "WebStudio",
+      "RawTTSAPI",
+      "AudioIngest",
+      "BlobStore",
+      "Repository",
+      "SpeakerBrowser"
+    ],
+    "messages": [
+      { "from": "Operator", "to": "WebStudio", "label": "Create voice profile + generate invite link" },
+      { "from": "WebStudio", "to": "RawTTSAPI", "label": "POST /api/voices + POST /api/voices/{id}/invites" },
+      { "from": "RawTTSAPI", "to": "Repository", "label": "Persist DRAFT voice + hashed invite token + consent code" },
+      { "from": "Operator", "to": "SpeakerBrowser", "label": "Share time-limited invite URL (no login required)" },
+      { "from": "SpeakerBrowser", "to": "RawTTSAPI", "label": "GET /api/invites/{token} -> prompt script & consent phrase" },
+      { "from": "SpeakerBrowser", "to": "SpeakerBrowser", "label": "Run 3s ambient SNR check + record consent & 10s WAV clip" },
+      { "from": "SpeakerBrowser", "to": "RawTTSAPI", "label": "POST /api/invites/{token}/upload (multipart WAV + metadata)" },
+      { "from": "RawTTSAPI", "to": "AudioIngest", "label": "Validate WAV header, duration 5..30s, peak, SNR >= 18dB, normalize -23 LUFS" },
+      { "from": "AudioIngest", "to": "BlobStore", "label": "Put verified reference & consent WAVs" },
+      { "from": "AudioIngest", "to": "Repository", "label": "Mark voice PREVIEW_READY with quality metrics" },
+      { "from": "Operator", "to": "RawTTSAPI", "label": "POST /api/voices/{id}/publish" },
+      { "from": "RawTTSAPI", "to": "Repository", "label": "Freeze immutable release_version & status=PUBLISHED" }
+    ]
+  },
+  {
+    "title": "SEQ-2: Web Playground Instant Synthesis & Pronunciation Dictionary Update",
+    "participants": [
+      "Operator",
+      "WebStudio",
+      "RawTTSAPI",
+      "TextNormalizer",
+      "InferenceRouter",
+      "GPUSatellite",
+      "BlobStore"
+    ],
+    "messages": [
+      { "from": "Operator", "to": "WebStudio", "label": "Open Playground for published voice_id" },
+      { "from": "WebStudio", "to": "RawTTSAPI", "label": "POST /api/warmup (non-blocking satellite pre-warm)" },
+      { "from": "Operator", "to": "WebStudio", "label": "Enter TW/EN text + optional pronunciation override & click Speak" },
+      { "from": "WebStudio", "to": "RawTTSAPI", "label": "POST /v1/audio/speech or POST /api/synthesize" },
+      { "from": "RawTTSAPI", "to": "TextNormalizer", "label": "Normalize TW numbers/dates/polyphones + apply voice dict + parse [0.5s]" },
+      { "from": "RawTTSAPI", "to": "InferenceRouter", "label": "Dispatch normalized segments + ref audio to configured provider" },
+      { "from": "InferenceRouter", "to": "GPUSatellite", "label": "Invoke http-worker / dginfra-batch / mock synthesizer" },
+      { "from": "GPUSatellite", "to": "InferenceRouter", "label": "Return WAV waveform + sample_rate + duration_sec" },
+      { "from": "InferenceRouter", "to": "BlobStore", "label": "Store output clip & mint HMAC-signed URL" },
+      { "from": "RawTTSAPI", "to": "WebStudio", "label": "Return audio stream / signed URL + duration_sec" }
+    ]
+  },
+  {
+    "title": "SEQ-3: External Teaching-Slide Agent Batch Synthesis over Streamable-HTTP MCP",
+    "participants": [
+      "SlideAgent",
+      "FastMCP",
+      "AuthMiddleware",
+      "DeckBatchService",
+      "InferenceRouter",
+      "BlobStore"
+    ],
+    "messages": [
+      { "from": "SlideAgent", "to": "FastMCP", "label": "POST /mcp (Bearer token) -> tts_list_voices(tag='lecture')" },
+      { "from": "FastMCP", "to": "AuthMiddleware", "label": "Verify Bearer token & tenant scope" },
+      { "from": "FastMCP", "to": "SlideAgent", "label": "Return published voices [{voice_id, name, release_version}]" },
+      { "from": "SlideAgent", "to": "FastMCP", "label": "Call tts_synthesize_deck(voice_id, slides[P01..P20], dict_overrides)" },
+      { "from": "FastMCP", "to": "DeckBatchService", "label": "Enqueue batch job & persist job_id" },
+      { "from": "DeckBatchService", "to": "InferenceRouter", "label": "Synthesize normalized slides & assemble exact timings + SRT" },
+      { "from": "DeckBatchService", "to": "BlobStore", "label": "Store per-slide WAVs, SRTs, manifest.json & deck.zip" },
+      { "from": "SlideAgent", "to": "FastMCP", "label": "Call tts_job_status(job_id)" },
+      { "from": "FastMCP", "to": "SlideAgent", "label": "Return signed URLs + duration_sec + sha256 (zero Base64)" },
+      { "from": "SlideAgent", "to": "BlobStore", "label": "HTTP GET signed archive_url / slide audio_url into local workspace" }
+    ]
+  }
+]

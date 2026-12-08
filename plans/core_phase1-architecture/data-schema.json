@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RawTTS Phase 1 Canonical Data Schemas",
+  "type": "object",
+  "properties": {
+    "VoiceProfile": {
+      "type": "object",
+      "required": ["voice_id", "tenant_id", "display_name", "language_tags", "status", "release_version", "created_at", "updated_at"],
+      "properties": {
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "language_tags": { "type": "array", "items": { "type": "string", "enum": ["zh-TW", "en-US", "zh-TW-en-mix"] }, "minItems": 1 },
+        "style_tags": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["DRAFT", "PREVIEW_READY", "TRAINING", "EVALUATING", "PUBLISHED", "ARCHIVED"] },
+        "release_version": { "type": "integer", "minimum": 0 },
+        "ref_audio_key": { "type": ["string", "null"] },
+        "ref_transcript": { "type": ["string", "null"] },
+        "consent_audio_key": { "type": ["string", "null"] },
+        "consent_verified_at": { "type": ["string", "null"], "format": "date-time" },
+        "audio_metrics": {
+          "type": ["object", "null"],
+          "properties": {
+            "duration_sec": { "type": "number" },
+            "sample_rate": { "type": "integer" },
+            "snr_db": { "type": "number" },
+            "lufs": { "type": "number" },
+            "peak_dbfs": { "type": "number" }
+          }
+        },
+        "default_speed": { "type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.0 },
+        "pronunciation_dict": { "type": "object", "additionalProperties": { "type": "string" } },
+        "phase2_lora_artifact_key": { "type": ["string", "null"], "description": "Reserved Phase 2 Qwen3-TTS LoRA adapter key" },
+        "phase2_training_job_id": { "type": ["string", "null"], "description": "Reserved Phase 2 dginfra/GPU training job reference" },
+        "phase3_singing_artifact_key": { "type": ["string", "null"], "description": "Reserved Phase 3 Seed-VC/SoulX-Singer artifact key" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "RecordingInvite": {
+      "type": "object",
+      "required": ["invite_id", "voice_id", "token_sha256", "consent_phrase", "consent_code", "prompt_script", "expires_at", "status"],
+      "properties": {
+        "invite_id": { "type": "string" },
+        "voice_id": { "type": "string" },
+        "token_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "consent_phrase": { "type": "string" },
+        "consent_code": { "type": "string", "pattern": "^[0-9]{4,6}$" },
+        "prompt_script": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "used_at": { "type": ["string", "null"], "format": "date-time" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUBMITTED", "EXPIRED", "REVOKED"] }
+      }
+    },
+    "SynthesisRequest": {
+      "type": "object",
+      "required": ["voice_id", "text"],
+      "properties": {
+        "voice_id": { "type": "string" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "speed": { "type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.0 },
+        "format": { "type": "string", "enum": ["wav", "mp3"], "default": "wav" },
+        "dict_overrides": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "DeckSynthesisRequest": {
+      "type": "object",
+      "required": ["voice_id", "slides"],
+      "properties": {
+        "voice_id": { "type": "string" },
+        "format": { "type": "string", "enum": ["wav", "mp3"], "default": "wav" },
+        "speed": { "type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.0 },
+        "dict_overrides": { "type": "object", "additionalProperties": { "type": "string" } },
+        "slides": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "required": ["slide_id", "text"],
+            "properties": {
+              "slide_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 5000 },
+              "pause_after_ms": { "type": "integer", "minimum": 0, "maximum": 5000, "default": 400 }
+            }
+          }
+        }
+      }
+    },
+    "SynthesisJob": {
+      "type": "object",
+      "required": ["job_id", "tenant_id", "voice_id", "kind", "provider", "status", "created_at", "updated_at", "progress_seq"],
+      "properties": {
+        "job_id": { "type": "string" },
+        "tenant_id": { "type": "string" },
+        "voice_id": { "type": "string" },
+        "kind": { "type": "string", "enum": ["single", "deck_batch", "lora_train"] },
+        "provider": { "type": "string", "enum": ["mock", "http-worker", "dginfra-batch", "vgpumcp-slot"] },
+        "status": { "type": "string", "enum": ["queued", "running", "ok", "failed", "not-run", "empty", "indeterminate"] },
+        "progress_seq": { "type": "integer", "minimum": 0, "description": "Monotonic freshness counter incremented on every job state update" },
+        "completed_items": { "type": "integer", "minimum": 0 },
+        "total_items": { "type": "integer", "minimum": 0 },
+        "archive_url": { "type": ["string", "null"] },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["item_id", "audio_url", "duration_sec", "sample_rate", "sha256"],
+            "properties": {
+              "item_id": { "type": "string" },
+              "audio_url": { "type": "string" },
+              "srt_url": { "type": ["string", "null"] },
+              "duration_sec": { "type": "number", "minimum": 0 },
+              "sample_rate": { "type": "integer" },
+              "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            }
+          }
+        },
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

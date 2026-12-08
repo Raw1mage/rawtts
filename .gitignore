@@ -1,0 +1,37 @@
+# Dependencies & build outputs
+node_modules/
+.next/
+out/
+dist/
+build/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local data, SQLite DBs, and audio artifacts
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
+# Environment & secrets (never commit tokens/keys/ADC)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+secrets/
+
+# UXBR local screenshots (keep issues/BR_*.md tracked)
+issues/assets/
+
+# Plan-builder read-only vaults & scratch
+.vault/
+.cache/
+*.log
+.DS_Store

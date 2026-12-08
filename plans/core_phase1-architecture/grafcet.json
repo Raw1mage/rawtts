@@ -1,0 +1,184 @@
+[
+  {
+    "StepNumber": 0,
+    "ModuleRef": "A4",
+    "StepType": "initial",
+    "StepAction": "IDLE: await authenticated studio, REST, or MCP request",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [3],
+    "LinkOutputNumber": [1, 2],
+    "LinkOutputType": "divergence_or",
+    "Condition": ["is_voice_op", "NOT is_voice_op"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 1,
+    "ModuleRef": "A1",
+    "StepType": "sub_grafcet",
+    "StepAction": "VOICE_LIFECYCLE: invite, capture, verify & publish (G1)",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [0],
+    "LinkOutputNumber": [3],
+    "LinkOutputType": "track",
+    "Condition": ["X14"],
+    "SubGrafcet": [
+      {
+        "StepNumber": 10,
+        "ModuleRef": "A11",
+        "StepType": "initial",
+        "StepAction": "",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [14],
+        "LinkOutputNumber": [11],
+        "LinkOutputType": "track",
+        "Condition": ["X1"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 11,
+        "ModuleRef": "A11",
+        "StepType": "normal",
+        "StepAction": "MINT_INVITE: create draft voice & recording invite token",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [10],
+        "LinkOutputNumber": [12],
+        "LinkOutputType": "track",
+        "Condition": ["wav_uploaded"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 12,
+        "ModuleRef": "A12",
+        "StepType": "normal",
+        "StepAction": "VERIFY_AUDIO: validate consent, duration, SNR & normalize",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [11],
+        "LinkOutputNumber": [13, 15],
+        "LinkOutputType": "divergence_or",
+        "Condition": ["audio_valid", "NOT audio_valid"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 13,
+        "ModuleRef": "A13",
+        "StepType": "normal",
+        "StepAction": "PUBLISH_RELEASE: freeze reference clip, dict & voice_id",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [12],
+        "LinkOutputNumber": [14],
+        "LinkOutputType": "track",
+        "Condition": ["release_published"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 15,
+        "ModuleRef": "A12",
+        "StepType": "normal",
+        "StepAction": "REJECT_CLIP: emit typed audio quality or consent failure",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [12],
+        "LinkOutputNumber": [14],
+        "LinkOutputType": "track",
+        "Condition": ["=1"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 14,
+        "ModuleRef": "A13",
+        "StepType": "normal",
+        "StepAction": "G1_DONE: return voice lifecycle outcome",
+        "LinkInputType": ["convergence_or"],
+        "LinkInputNumber": [13, 15],
+        "LinkOutputNumber": [10],
+        "LinkOutputType": "track",
+        "Condition": ["NOT X1"],
+        "SubGrafcet": []
+      }
+    ]
+  },
+  {
+    "StepNumber": 2,
+    "ModuleRef": "A2",
+    "StepType": "sub_grafcet",
+    "StepAction": "SYNTHESIS_EXEC: normalize TW text & route GPU satellites (G2)",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [0],
+    "LinkOutputNumber": [3],
+    "LinkOutputType": "track",
+    "Condition": ["X24"],
+    "SubGrafcet": [
+      {
+        "StepNumber": 20,
+        "ModuleRef": "A21",
+        "StepType": "initial",
+        "StepAction": "",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [24],
+        "LinkOutputNumber": [21],
+        "LinkOutputType": "track",
+        "Condition": ["X2"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 21,
+        "ModuleRef": "A21",
+        "StepType": "normal",
+        "StepAction": "NORMALIZE_TW: expand numbers, apply TW dict & parse pauses",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [20],
+        "LinkOutputNumber": [22, 23],
+        "LinkOutputType": "divergence_or",
+        "Condition": ["is_deck_batch", "NOT is_deck_batch"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 22,
+        "ModuleRef": "A23",
+        "StepType": "normal",
+        "StepAction": "RUN_DECK_BATCH: synthesize slides, compute SRT & zip archive",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [21],
+        "LinkOutputNumber": [24],
+        "LinkOutputType": "track",
+        "Condition": ["batch_settled"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 23,
+        "ModuleRef": "A22",
+        "StepType": "normal",
+        "StepAction": "RUN_SINGLE_TTS: dispatch GPU satellite & store output clip",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [21],
+        "LinkOutputNumber": [24],
+        "LinkOutputType": "track",
+        "Condition": ["clip_settled"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 24,
+        "ModuleRef": "A42",
+        "StepType": "normal",
+        "StepAction": "G2_DONE: emit signed audio URL, duration_sec & SRT metadata",
+        "LinkInputType": ["convergence_or"],
+        "LinkInputNumber": [22, 23],
+        "LinkOutputNumber": [20],
+        "LinkOutputType": "track",
+        "Condition": ["NOT X2"],
+        "SubGrafcet": []
+      }
+    ]
+  },
+  {
+    "StepNumber": 3,
+    "ModuleRef": "A3",
+    "StepType": "normal",
+    "StepAction": "PERSIST_AUDIT: commit SQLite records, metrics & signed links",
+    "LinkInputType": ["convergence_or"],
+    "LinkInputNumber": [1, 2],
+    "LinkOutputNumber": [0],
+    "LinkOutputType": "track",
+    "Condition": ["audit_committed"],
+    "SubGrafcet": []
+  }
+]

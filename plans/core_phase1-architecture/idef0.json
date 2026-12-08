@@ -1,0 +1,369 @@
+{
+  "diagram_title": "RawTTS Phase 1 Voice & MCP Platform",
+  "node_reference": "A0",
+  "activities": [
+    {
+      "id": "A1",
+      "title": "Manage Voices & Invites",
+      "description": "Create voice profiles, issue no-login recording invites, verify uploaded audio and consent, and publish immutable voice releases.",
+      "modules": [
+        {
+          "path": "backend/app/voices/router.py",
+          "responsibility": "Voice lifecycle facade routing HTTP and internal calls across invite, ingest, and publish modules.",
+          "facade": true,
+          "max_lines": 300,
+          "exports": ["router"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A1 Manage Voices & Invites",
+        "node_reference": "A1",
+        "activities": [
+          {
+            "id": "A11",
+            "title": "Create Voice & Invite",
+            "description": "Create draft voice records and mint time-limited no-login recording invite tokens.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/voices/service.py",
+                "responsibility": "Create voice profiles, manage status transitions, and mint or revoke recording invite tokens.",
+                "exports": ["VoiceService"],
+                "max_lines": 600
+              }
+            ]
+          },
+          {
+            "id": "A12",
+            "title": "Capture & Verify Audio",
+            "description": "Validate consent clip and reference audio quality metrics (format, duration, SNR, loudness) before persistence.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/voices/ingest.py",
+                "responsibility": "Inspect uploaded WAV clips, enforce sample-rate/duration/SNR gates, normalize loudness, and store reference audio.",
+                "exports": ["AudioIngestService"],
+                "depends_on": ["A11"],
+                "max_lines": 600
+              }
+            ]
+          },
+          {
+            "id": "A13",
+            "title": "Publish Voice Release",
+            "description": "Freeze validated reference clip, pronunciation dictionary, and default synthesis parameters as an immutable published voice_id.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/voices/publisher.py",
+                "responsibility": "Promote verified draft or preview voices to immutable published releases with versioned metadata.",
+                "exports": ["VoicePublisher"],
+                "depends_on": ["A11", "A12"],
+                "max_lines": 500
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A1_AR1", "source": "EXTERNAL", "target": "A11:input", "type": "input", "label": "Voice Request" },
+          { "id": "A1_AR2", "source": "EXTERNAL", "target": "A11:control", "type": "control", "label": "Invite Policy" },
+          { "id": "A1_AR3", "source": "EXTERNAL", "target": "A11:mechanism", "type": "mechanism", "label": "VoiceService" },
+          { "id": "A1_AR4", "source": "A11:output", "target": "A12:control", "type": "control", "label": "Invite Context" },
+          { "id": "A1_AR5", "source": "A11:output", "target": "A13:control", "type": "control", "label": "Invite Context" },
+          { "id": "A1_AR6", "source": "EXTERNAL", "target": "A12:input", "type": "input", "label": "Raw WAV Clips" },
+          { "id": "A1_AR7", "source": "EXTERNAL", "target": "A12:mechanism", "type": "mechanism", "label": "AudioIngest" },
+          { "id": "A1_AR8", "source": "A12:output", "target": "A13:input", "type": "input", "label": "Verified Clip" },
+          { "id": "A1_AR9", "source": "EXTERNAL", "target": "A13:mechanism", "type": "mechanism", "label": "VoicePublisher" },
+          { "id": "A1_AR10", "source": "A13:output", "target": "EXTERNAL", "type": "output", "label": "Voice Release" }
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "title": "Synthesize TW Speech",
+      "description": "Normalize Traditional Chinese and English code-switching text, dispatch to pluggable GPU satellites, and assemble single or slide-deck batch audio with SRT.",
+      "modules": [
+        {
+          "path": "backend/app/synthesis/service.py",
+          "responsibility": "Synthesis orchestration facade coordinating text normalization, provider routing, and batch deck assembly.",
+          "facade": true,
+          "max_lines": 300,
+          "exports": ["SynthesisFacade"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A2 Synthesize TW Speech",
+        "node_reference": "A2",
+        "activities": [
+          {
+            "id": "A21",
+            "title": "Normalize TW Text",
+            "description": "Expand numbers/dates, apply Taiwanese Mandarin polyphone rules, merge per-voice and override pronunciation dictionaries, and parse pause tags.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/synthesis/normalizer.py",
+                "responsibility": "Deterministic Taiwanese Mandarin and code-switching text normalizer with custom dictionary overrides.",
+                "exports": ["TaiwanTextNormalizer"],
+                "max_lines": 600
+              }
+            ]
+          },
+          {
+            "id": "A22",
+            "title": "Route GPU Synthesis",
+            "description": "Invoke configured TTS satellite adapter (mock, http-worker/dockerlab, dginfra-batch, or vgpumcp-slot) with warmup and typed outcome handling.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/synthesis/providers/router.py",
+                "responsibility": "Pluggable InferenceProvider registry and satellite dispatcher supporting local HTTP, dginfra-cli, and vgpumcp slot.",
+                "exports": ["InferenceRouter", "InferenceProvider"],
+                "depends_on": ["A21"],
+                "max_lines": 700
+              }
+            ]
+          },
+          {
+            "id": "A23",
+            "title": "Execute Deck Batch",
+            "description": "Synthesize multi-slide speaker notes concurrently, compute exact durations, emit SRT alignments, and package downloadable manifest/archive.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/synthesis/deck_batch.py",
+                "responsibility": "Slide-deck batch synthesis coordinator emitting per-slide audio refs, duration_sec, SRT files, and ZIP archive.",
+                "exports": ["DeckBatchService"],
+                "depends_on": ["A21", "A22"],
+                "max_lines": 600
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A2_AR1", "source": "EXTERNAL", "target": "A21:input", "type": "input", "label": "Input Script" },
+          { "id": "A2_AR2", "source": "EXTERNAL", "target": "A21:control", "type": "control", "label": "TW Dict Rules" },
+          { "id": "A2_AR3", "source": "EXTERNAL", "target": "A21:mechanism", "type": "mechanism", "label": "TextNormalizer" },
+          { "id": "A2_AR4", "source": "A21:output", "target": "A22:input", "type": "input", "label": "Clean Segments" },
+          { "id": "A2_AR5", "source": "A21:output", "target": "A23:input", "type": "input", "label": "Clean Segments" },
+          { "id": "A2_AR6", "source": "EXTERNAL", "target": "A22:control", "type": "control", "label": "Satellite Cfg" },
+          { "id": "A2_AR7", "source": "EXTERNAL", "target": "A22:mechanism", "type": "mechanism", "label": "GPU Adapters" },
+          { "id": "A2_AR8", "source": "A22:output", "target": "A23:control", "type": "control", "label": "Clip Waveform" },
+          { "id": "A2_AR9", "source": "EXTERNAL", "target": "A23:mechanism", "type": "mechanism", "label": "DeckBatchSvc" },
+          { "id": "A2_AR10", "source": "A23:output", "target": "EXTERNAL", "type": "output", "label": "Audio & SRT" }
+        ]
+      }
+    },
+    {
+      "id": "A3",
+      "title": "Persist State & Blobs",
+      "description": "Abstract relational metadata and binary audio storage with SQLite + LocalFS defaults and seamless Postgres + S3/R2/ModaOne S3 swap.",
+      "modules": [
+        {
+          "path": "backend/app/storage/factory.py",
+          "responsibility": "Storage facade constructing repository and blob store implementations from environment configuration.",
+          "facade": true,
+          "max_lines": 300,
+          "exports": ["create_storage_bundle"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A3 Persist State & Blobs",
+        "node_reference": "A3",
+        "activities": [
+          {
+            "id": "A31",
+            "title": "Persist Metadata",
+            "description": "Store voices, invites, pronunciation dictionaries, jobs, and Phase 2/3 adapter metadata behind a repository interface.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/storage/repository.py",
+                "responsibility": "SQLite/PostgreSQL repository layer managing voices, invites, dictionary rules, and synthesis jobs.",
+                "exports": ["VoiceRepository", "JobRepository"],
+                "max_lines": 700
+              }
+            ]
+          },
+          {
+            "id": "A32",
+            "title": "Store & Sign Blobs",
+            "description": "Read and write audio clips, SRT subtitles, and batch archives with HMAC-signed URLs or S3 presigned URLs.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/storage/blob_store.py",
+                "responsibility": "BlobStore protocol with LocalBlobStore default and S3/R2/ModaOne-compatible adapter.",
+                "exports": ["BlobStore", "LocalBlobStore"],
+                "max_lines": 600
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A3_AR1", "source": "EXTERNAL", "target": "A31:input", "type": "input", "label": "Domain Records" },
+          { "id": "A3_AR2", "source": "EXTERNAL", "target": "A31:control", "type": "control", "label": "DB Schema" },
+          { "id": "A3_AR3", "source": "EXTERNAL", "target": "A31:mechanism", "type": "mechanism", "label": "SQLite / PG" },
+          { "id": "A3_AR4", "source": "A31:output", "target": "EXTERNAL", "type": "output", "label": "Stored Records" },
+          { "id": "A3_AR5", "source": "EXTERNAL", "target": "A32:input", "type": "input", "label": "Audio Blobs" },
+          { "id": "A3_AR6", "source": "EXTERNAL", "target": "A32:control", "type": "control", "label": "Signing Policy" },
+          { "id": "A3_AR7", "source": "EXTERNAL", "target": "A32:mechanism", "type": "mechanism", "label": "LocalFS / S3" },
+          { "id": "A3_AR8", "source": "A32:output", "target": "EXTERNAL", "type": "output", "label": "Signed URLs" }
+        ]
+      }
+    },
+    {
+      "id": "A4",
+      "title": "Expose Web, REST & MCP",
+      "description": "Deliver unified authenticated access across Next.js Web Studio, OpenAI-compatible REST speech API, and Streamable-HTTP MCP tools.",
+      "modules": [
+        {
+          "path": "backend/app/main.py",
+          "responsibility": "Application entry facade mounting REST routers, Streamable-HTTP MCP server, health checks, and CORS/auth middleware.",
+          "facade": true,
+          "max_lines": 300,
+          "exports": ["create_app", "app"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A4 Expose Web, REST & MCP",
+        "node_reference": "A4",
+        "activities": [
+          {
+            "id": "A41",
+            "title": "Serve REST & Auth",
+            "description": "Enforce Bearer API keys and quotas, serve OpenAI-compatible /v1/audio/speech, blob download routes, and SSE job events.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/api/rest.py",
+                "responsibility": "REST API routes, Bearer auth middleware, OpenAI /v1/audio/speech adapter, signed download endpoint, and SSE stream.",
+                "exports": ["api_router", "verify_bearer_token"],
+                "max_lines": 700
+              }
+            ]
+          },
+          {
+            "id": "A42",
+            "title": "Serve Streamable MCP",
+            "description": "Expose Streamable-HTTP /mcp tools (tts_list_voices, tts_synthesize, tts_synthesize_deck, tts_job_status, tts_pronunciation_dict).",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/mcp/server.py",
+                "responsibility": "FastMCP Streamable-HTTP tool server returning signed audio URLs, durations, and SRT refs without Base64 bloat.",
+                "exports": ["mcp_app", "register_mcp_tools"],
+                "depends_on": ["A41"],
+                "max_lines": 600
+              }
+            ]
+          },
+          {
+            "id": "A43",
+            "title": "Render Web Studio",
+            "description": "Provide voice studio, no-login teleprompter recorder with live SNR/clipping check, playground, dictionary editor, and paired-only UXBR.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/app/page.tsx",
+                "responsibility": "Next.js Web Studio shell integrating voice list, recording invite flow, real-time playground, and stealth UXBR.",
+                "exports": ["default"],
+                "depends_on": ["A41"],
+                "max_lines": 500
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A4_AR1", "source": "EXTERNAL", "target": "A41:input", "type": "input", "label": "Client Requests" },
+          { "id": "A4_AR2", "source": "EXTERNAL", "target": "A41:control", "type": "control", "label": "Auth & Quotas" },
+          { "id": "A4_AR3", "source": "EXTERNAL", "target": "A41:mechanism", "type": "mechanism", "label": "FastAPI" },
+          { "id": "A4_AR4", "source": "A41:output", "target": "A42:control", "type": "control", "label": "Auth Context" },
+          { "id": "A4_AR5", "source": "A41:output", "target": "A43:control", "type": "control", "label": "Auth Context" },
+          { "id": "A4_AR6", "source": "EXTERNAL", "target": "A42:input", "type": "input", "label": "MCP Tool Calls" },
+          { "id": "A4_AR7", "source": "EXTERNAL", "target": "A42:mechanism", "type": "mechanism", "label": "FastMCP HTTP" },
+          { "id": "A4_AR8", "source": "A42:output", "target": "EXTERNAL", "type": "output", "label": "MCP Tool JSON" },
+          { "id": "A4_AR9", "source": "EXTERNAL", "target": "A43:input", "type": "input", "label": "User Actions" },
+          { "id": "A4_AR10", "source": "EXTERNAL", "target": "A43:mechanism", "type": "mechanism", "label": "Next.js + UXBR" },
+          { "id": "A4_AR11", "source": "A43:output", "target": "EXTERNAL", "type": "output", "label": "Studio UI" }
+        ]
+      }
+    },
+    {
+      "id": "A5",
+      "title": "Package & Verify Release",
+      "description": "Build Docker images for dockerlab deployment and verify end-to-end recording, publishing, playground, and MCP contracts.",
+      "modules": [
+        {
+          "path": "scripts/verify_release.py",
+          "responsibility": "Release verification facade orchestrating Docker build checks and E2E contract tests.",
+          "facade": true,
+          "max_lines": 300,
+          "exports": ["main"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A5 Package & Verify Release",
+        "node_reference": "A5",
+        "activities": [
+          {
+            "id": "A51",
+            "title": "Build Dockerlab Stack",
+            "description": "Validate Dockerfiles, docker-compose.yml, volume mounts, healthchecks, and non-root env injection for dockerlab.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "deploy/build_check.py",
+                "responsibility": "Deterministic Dockerlab compose and image contract validator.",
+                "exports": ["check_docker_stack"],
+                "max_lines": 400
+              }
+            ]
+          },
+          {
+            "id": "A52",
+            "title": "Verify E2E & MCP",
+            "description": "Run automated contract tests covering invite recording, publish, TW normalization, MCP deck synthesis, and negative auth probes.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/tests/test_e2e_mcp.py",
+                "responsibility": "End-to-end REST, MCP Streamable-HTTP, and negative security test suite.",
+                "exports": ["test_full_voice_to_mcp_flow"],
+                "depends_on": ["A51"],
+                "max_lines": 700
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A5_AR1", "source": "EXTERNAL", "target": "A51:input", "type": "input", "label": "App Sources" },
+          { "id": "A5_AR2", "source": "EXTERNAL", "target": "A51:control", "type": "control", "label": "Dockerlab Spec" },
+          { "id": "A5_AR3", "source": "EXTERNAL", "target": "A51:mechanism", "type": "mechanism", "label": "Docker Engine" },
+          { "id": "A5_AR4", "source": "A51:output", "target": "A52:input", "type": "input", "label": "Built Stack" },
+          { "id": "A5_AR5", "source": "EXTERNAL", "target": "A52:control", "type": "control", "label": "Test Vectors" },
+          { "id": "A5_AR6", "source": "EXTERNAL", "target": "A52:mechanism", "type": "mechanism", "label": "Pytest / CDP" },
+          { "id": "A5_AR7", "source": "A52:output", "target": "EXTERNAL", "type": "output", "label": "Verified Build" }
+        ]
+      }
+    }
+  ],
+  "arrows": [
+    { "id": "AR1", "source": "EXTERNAL", "target": "A1:input", "type": "input", "label": "Speaker Audio" },
+    { "id": "AR2", "source": "EXTERNAL", "target": "A1:control", "type": "control", "label": "Consent Policy" },
+    { "id": "AR3", "source": "EXTERNAL", "target": "A1:mechanism", "type": "mechanism", "label": "Voice Domain" },
+    { "id": "AR4", "source": "A1:output", "target": "A2:control", "type": "control", "label": "Voice Release" },
+    { "id": "AR5", "source": "EXTERNAL", "target": "A2:input", "type": "input", "label": "TW Script" },
+    { "id": "AR6", "source": "EXTERNAL", "target": "A2:mechanism", "type": "mechanism", "label": "GPU Satellites" },
+    { "id": "AR7", "source": "A2:output", "target": "A3:input", "type": "input", "label": "Audio & SRT" },
+    { "id": "AR8", "source": "EXTERNAL", "target": "A3:control", "type": "control", "label": "Storage Config" },
+    { "id": "AR9", "source": "EXTERNAL", "target": "A3:mechanism", "type": "mechanism", "label": "SQLite / LocalFS" },
+    { "id": "AR10", "source": "A3:output", "target": "A4:input", "type": "input", "label": "Signed Assets" },
+    { "id": "AR11", "source": "EXTERNAL", "target": "A4:control", "type": "control", "label": "Auth & MCP Spec" },
+    { "id": "AR12", "source": "EXTERNAL", "target": "A4:mechanism", "type": "mechanism", "label": "Web + FastMCP" },
+    { "id": "AR13", "source": "A4:output", "target": "A5:input", "type": "input", "label": "Live Service" },
+    { "id": "AR14", "source": "EXTERNAL", "target": "A5:control", "type": "control", "label": "Dockerlab Gate" },
+    { "id": "AR15", "source": "EXTERNAL", "target": "A5:mechanism", "type": "mechanism", "label": "Docker + QA" },
+    { "id": "AR16", "source": "A5:output", "target": "EXTERNAL", "type": "output", "label": "Verified Build" }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "state": "planned",
+  "profile": [],
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "at": "2026-12-08T16:44:03.932Z",
+      "by": "pkcs12",
+      "mode": "new",
+      "reason": "initial spec created via plan-init.ts"
+    },
+    {
+      "from": "proposed",
+      "to": "designed",
+      "at": "2026-12-08T16:50:30.920Z",
+      "by": "pkcs12",
+      "mode": "promote",
+      "reason": "IDEF0 (A0..A5), GRAFCET (G0/G1/G2), design.md, data-schema.json, sequence.json, errors.md completed and diagram-validated"
+    },
+    {
+      "from": "designed",
+      "to": "planned",
+      "at": "2026-12-08T16:50:31.044Z",
+      "by": "pkcs12",
+      "mode": "promote",
+      "reason": "Full software profile tasks.md, handoff.md, test-vectors.json, observability.md validated with 0 blockers"
+    }
+  ],
+  "tasks_contract": {
+    "version": "1"
+  },
+  "outcome_contract": {
+    "version": "1"
+  },
+  "module_contract": {
+    "version": "1"
+  }
+}

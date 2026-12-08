@@ -1,0 +1,107 @@
+[
+  {
+    "id": "TV-01",
+    "category": "voice_onboarding",
+    "description": "Valid no-login invite recording upload passes WAV/SNR/duration gates and advances voice to PREVIEW_READY",
+    "input": {
+      "invite_status": "ACTIVE",
+      "sample_rate": 24000,
+      "channels": 1,
+      "duration_sec": 10.5,
+      "snr_db": 26.4,
+      "peak_dbfs": -3.2,
+      "consent_code_present": true
+    },
+    "expected": {
+      "outcome": "ok",
+      "voice_status": "PREVIEW_READY",
+      "normalized_lufs_target": -23.0
+    }
+  },
+  {
+    "id": "TV-02",
+    "category": "voice_onboarding_negative",
+    "description": "Clipped or too-short WAV upload is rejected with typed error and zero DB mutation",
+    "input": {
+      "invite_status": "ACTIVE",
+      "sample_rate": 24000,
+      "channels": 1,
+      "duration_sec": 1.8,
+      "snr_db": 11.0,
+      "peak_dbfs": 0.0,
+      "consent_code_present": true
+    },
+    "expected": {
+      "outcome": "failed",
+      "error_code": "AUDIO_TOO_SHORT",
+      "http_status": 422,
+      "voice_status_unchanged": true
+    }
+  },
+  {
+    "id": "TV-03",
+    "category": "tw_normalization",
+    "description": "Taiwanese Mandarin code-switching text with date, acronym dict, and pause tag normalizes deterministically",
+    "input": {
+      "text": "2026/12/09 這個 PR 的 API latency 大概 200ms [0.5s] 請 review",
+      "voice_dict": { "PR": "P-R", "API": "A-P-I" },
+      "dict_overrides": { "review": "review" }
+    },
+    "expected": {
+      "outcome": "ok",
+      "contains_pause_ms": 500,
+      "preserves_taiwanese_date_reading": true,
+      "applies_dictionary_entries": ["P-R", "A-P-I"]
+    }
+  },
+  {
+    "id": "TV-04",
+    "category": "mcp_deck_batch",
+    "description": "Streamable-HTTP MCP tts_synthesize_deck synthesizes 3 slides and returns signed URLs + SRT + duration without Base64",
+    "input": {
+      "auth_bearer": "valid_token",
+      "tool": "tts_synthesize_deck",
+      "voice_id": "voice_pincy_lecture_v1",
+      "slides": [
+        { "slide_id": "P01", "text": "大家好，歡迎來到今天的系統架構課程。", "pause_after_ms": 400 },
+        { "slide_id": "P02", "text": "這個模組透過 MCP 協議跟後端串接。", "pause_after_ms": 400 },
+        { "slide_id": "P03", "text": "謝謝大家，我們下堂課見。", "pause_after_ms": 300 }
+      ]
+    },
+    "expected": {
+      "outcome": "ok",
+      "item_count": 3,
+      "inline_base64_present": false,
+      "every_item_has_fields": ["audio_url", "srt_url", "duration_sec", "sha256"],
+      "archive_url_downloadable": true
+    }
+  },
+  {
+    "id": "TV-05",
+    "category": "security_negative",
+    "description": "Missing Bearer token on /mcp and tampered/traversal blob signature on /blobs are rejected fail-closed",
+    "input": {
+      "mcp_auth_header": null,
+      "blob_request_path": "/blobs/..%2F..%2Fetc%2Fpasswd?sig=deadbeef&exp=9999999999"
+    },
+    "expected": {
+      "mcp_http_status": 401,
+      "blob_http_status": 403
+    }
+  },
+  {
+    "id": "TV-06",
+    "category": "satellite_fail_fast",
+    "description": "Selecting vgpumcp-slot before a TTS Colab backend exists fails fast with PROVIDER_BACKEND_UNSUPPORTED and no silent fallback",
+    "input": {
+      "provider": "vgpumcp-slot",
+      "voice_id": "voice_pincy_lecture_v1",
+      "text": "測試衛星路由失敗邊界"
+    },
+    "expected": {
+      "outcome": "failed",
+      "error_code": "PROVIDER_BACKEND_UNSUPPORTED",
+      "fallback_occurred": false
+    }
+  }
+]
