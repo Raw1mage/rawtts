@@ -65,6 +65,7 @@ flowchart LR
 ### DD-7: Utilitarian Minimalist Frontend + Default-On Stealth UXBR (`paired-only`)
 - **Decision**: Build the Next.js Web Studio following `frontend-design` (compact utilitarian layout, mobile chrome `<= 64px`, zero horizontal overflow, SSE lazy updates with zero polling) and `uxbr-integrate` (embed `data-visibility="paired-only"` overlay by default with `NEXT_PUBLIC_UXBR_ENABLED=false` build kill-switch, and gitignore `issues/assets/`).
 - **Rationale**: Aligns with fleet frontend and visual feedback standards while keeping zero visual footprint for external unpaired visitors.
+- **DD-8**: Open-by-default self-hosted auth: when RAWTTS_API_TOKEN is unset or empty (default), /api/*, /api/events, /v1/audio/speech, and /mcp allow unauthenticated requests directly without 401; HMAC blob signature verification (RAWTTS_SIGNING_SECRET) and spoken consent gates remain enforced.
 
 ## Risks / Trade-offs
 

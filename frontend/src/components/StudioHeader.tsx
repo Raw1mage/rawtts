@@ -3,16 +3,14 @@
 import React from "react";
 import type { SseConnectionState } from "@/lib/sse";
 import type { HealthResponse } from "@/lib/types";
-import { IconKey, IconRefresh, IconSliders } from "./Icons";
+import { IconRefresh, IconSliders } from "./Icons";
 
 interface StudioHeaderProps {
   health: HealthResponse | null;
   healthError: string | null;
   sseState: SseConnectionState;
-  hasToken: boolean;
   drawerOpen: boolean;
   onToggleDrawer: () => void;
-  onOpenTokenModal: () => void;
   onRefresh: () => void;
 }
 
@@ -20,10 +18,8 @@ export function StudioHeader({
   health,
   healthError,
   sseState,
-  hasToken,
   drawerOpen,
   onToggleDrawer,
-  onOpenTokenModal,
   onRefresh,
 }: StudioHeaderProps) {
   const healthLampClass = healthError
@@ -43,7 +39,7 @@ export function StudioHeader({
   const sseLampClass =
     sseState === "connected"
       ? "lamp-ok"
-      : sseState === "unauthorized" || sseState === "error"
+      : sseState === "error"
         ? "lamp-err"
         : sseState === "connecting"
           ? "lamp-warn"
@@ -70,15 +66,6 @@ export function StudioHeader({
       </div>
 
       <div className="header-right">
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onOpenTokenModal}
-          aria-label={hasToken ? "更新 API Token" : "設定 API Token"}
-          title={hasToken ? "API Token 已設定 (點擊變更)" : "設定 API Token"}
-        >
-          <IconKey />
-        </button>
         <button
           type="button"
           className="icon-btn"

@@ -19,7 +19,6 @@ import { IconClose, IconPlus } from "./Icons";
 
 interface PlaygroundDrawerProps {
   voice: VoiceProfile | null;
-  token: string;
   tenantId: string;
   latestProgress: JobProgressEvent | null;
   onClose: () => void;
@@ -46,7 +45,6 @@ const PROVIDERS: ProviderName[] = [
 
 export function PlaygroundDrawer({
   voice,
-  token,
   tenantId,
   latestProgress,
   onClose,
@@ -105,7 +103,6 @@ export function PlaygroundDrawer({
     setSavingDict(true);
     try {
       const updated = await updateVoiceDictionary(
-        token,
         tenantId,
         voice.voice_id,
         buildDictMap(),
@@ -128,7 +125,7 @@ export function PlaygroundDrawer({
     }
     setSynthBusy(true);
     try {
-      const res = await synthesizeSingle(token, tenantId, {
+      const res = await synthesizeSingle(tenantId, {
         voice_id: voice.voice_id,
         text: text.trim(),
         speed,
@@ -157,7 +154,7 @@ export function PlaygroundDrawer({
     }
     setDeckBusy(true);
     try {
-      const res = await synthesizeDeck(token, tenantId, {
+      const res = await synthesizeDeck(tenantId, {
         voice_id: voice.voice_id,
         slides: validSlides,
         speed,

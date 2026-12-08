@@ -91,7 +91,7 @@ export function VoiceTable({
               >
                 {loading
                   ? "載入聲線列表中..."
-                  : "尚無聲線資料（請確認已設定 API Token 或建立新聲線）"}
+                  : "尚無聲線資料（請點擊「新增聲線」建立）"}
               </td>
             </tr>
           ) : (

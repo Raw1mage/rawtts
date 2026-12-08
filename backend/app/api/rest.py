@@ -189,8 +189,10 @@ async def verify_bearer_token(
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
 ) -> str:
-    """FastAPI dependency enforcing constant-time Bearer token validation."""
-    expected = _resolve_api_token(request)
+    """FastAPI dependency enforcing Bearer auth only when RAWTTS_API_TOKEN is non-empty."""
+    expected = _resolve_api_token(request).strip()
+    if not expected:
+        return ""
     if not _is_valid_bearer(authorization, expected):
         metrics: MetricsRegistry | None = getattr(request.app.state, "metrics", None)
         if metrics is not None:
@@ -204,7 +206,7 @@ async def verify_bearer_token(
 
 
 class BearerAuthMiddleware:
-    """Pure ASGI middleware enforcing Bearer auth on /mcp without buffering SSE/streams."""
+    """Pure ASGI middleware enforcing Bearer auth on /mcp when RAWTTS_API_TOKEN is set."""
 
     def __init__(self, app: Any, protected_prefixes: tuple[str, ...] = ("/mcp",)) -> None:
         self.app = app
@@ -225,36 +227,38 @@ class BearerAuthMiddleware:
             )
             if expected is None:
                 expected = os.environ.get("RAWTTS_API_TOKEN", "")
-            headers = {
-                k.decode("latin1").lower(): v.decode("latin1")
-                for k, v in scope.get("headers", [])
-            }
-            if not _is_valid_bearer(headers.get("authorization"), str(expected)):
-                metrics = (
-                    getattr(getattr(app_ref, "state", None), "metrics", None)
-                    if app_ref is not None
-                    else None
-                )
-                if metrics is not None:
-                    metrics.inc_auth_rejected("mcp")
-                err = RawTTSError(
-                    ErrorCode.AUTH_UNAUTHORIZED,
-                    "Missing or invalid Bearer token for /mcp.",
-                    http_status=401,
-                )
-                body = json.dumps(err.to_dict()).encode("utf-8")
-                await send(
-                    {
-                        "type": "http.response.start",
-                        "status": 401,
-                        "headers": [
-                            (b"content-type", b"application/json"),
-                            (b"content-length", str(len(body)).encode("ascii")),
-                        ],
-                    }
-                )
-                await send({"type": "http.response.body", "body": body})
-                return
+            expected_str = str(expected).strip()
+            if expected_str:
+                headers = {
+                    k.decode("latin1").lower(): v.decode("latin1")
+                    for k, v in scope.get("headers", [])
+                }
+                if not _is_valid_bearer(headers.get("authorization"), expected_str):
+                    metrics = (
+                        getattr(getattr(app_ref, "state", None), "metrics", None)
+                        if app_ref is not None
+                        else None
+                    )
+                    if metrics is not None:
+                        metrics.inc_auth_rejected("mcp")
+                    err = RawTTSError(
+                        ErrorCode.AUTH_UNAUTHORIZED,
+                        "Missing or invalid Bearer token for /mcp.",
+                        http_status=401,
+                    )
+                    body = json.dumps(err.to_dict()).encode("utf-8")
+                    await send(
+                        {
+                            "type": "http.response.start",
+                            "status": 401,
+                            "headers": [
+                                (b"content-type", b"application/json"),
+                                (b"content-length", str(len(body)).encode("ascii")),
+                            ],
+                        }
+                    )
+                    await send({"type": "http.response.body", "body": body})
+                    return
 
         await self.app(scope, receive, send)
 

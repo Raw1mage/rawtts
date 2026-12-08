@@ -5,28 +5,22 @@ export type SseConnectionState =
   | "idle"
   | "connecting"
   | "connected"
-  | "unauthorized"
   | "error";
 
 export interface SseSubscriptionOptions {
-  token: string;
   tenantId?: string;
   onProgress: (event: JobProgressEvent) => void;
   onStateChange: (state: SseConnectionState) => void;
 }
 
 /**
- * Connect to /api/events using fetch() + ReadableStream so Authorization Bearer
- * headers can be sent cleanly (EventSource does not support custom headers).
+ * Connect to /api/events using fetch() + ReadableStream with optional
+ * X-Tenant-Id header and exponential backoff reconnect.
  */
 export function subscribeJobEvents(
   options: SseSubscriptionOptions,
 ): () => void {
-  const { token, tenantId, onProgress, onStateChange } = options;
-  if (!token.trim()) {
-    onStateChange("idle");
-    return () => {};
-  }
+  const { tenantId, onProgress, onStateChange } = options;
 
   let closed = false;
   let controller = new AbortController();
@@ -51,7 +45,6 @@ export function subscribeJobEvents(
     const apiBase = getApiBase();
     const url = `${apiBase}/api/events`;
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
       Accept: "text/event-stream",
     };
     if (tenantId && tenantId.trim()) {
@@ -65,11 +58,6 @@ export function subscribeJobEvents(
         signal: controller.signal,
         cache: "no-store",
       });
-
-      if (res.status === 401 || res.status === 403) {
-        onStateChange("unauthorized");
-        return;
-      }
 
       if (!res.ok || !res.body) {
         onStateChange("error");

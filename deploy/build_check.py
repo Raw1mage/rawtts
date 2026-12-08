@@ -159,7 +159,7 @@ def check_docker_stack(repo_root: Path | None = None) -> dict[str, Any]:
             root / ".env.example",
             (
                 "RAWTTS_PORT=8115",
-                "RAWTTS_API_TOKEN=change-me-in-production",
+                "RAWTTS_API_TOKEN=",
                 "RAWTTS_SIGNING_SECRET=change-me-in-production",
                 "RAWTTS_BLOB_URL_PREFIX=/rawtts/blobs",
                 "RAWTTS_DB_BACKEND=sqlite",

@@ -343,3 +343,45 @@ async def test_full_voice_to_mcp_flow(tmp_path: Path) -> None:
             assert sat_json["outcome"] == tv06["expected"]["outcome"]
             assert sat_json["error_code"] == tv06["expected"]["error_code"]
             assert sat_json.get("details", {}).get("fallback_occurred", False) is False
+
+
+@pytest.mark.asyncio
+async def test_open_mode_default_no_bearer_required(tmp_path: Path) -> None:
+    """Verify default open mode (RAWTTS_API_TOKEN='') allows /api, /v1, /mcp without Authorization."""
+    cfg = StorageConfig(
+        data_dir=tmp_path,
+        db_backend="sqlite",
+        sqlite_path=tmp_path / "rawtts_open_e2e.sqlite",
+        blob_backend="local",
+        signing_secret="open-e2e-hmac-secret",
+    )
+    app = create_app(
+        storage_config=cfg,
+        api_token="",
+        default_provider=ProviderName.MOCK,
+    )
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+        ) as client:
+            assert (await client.get("/api/voices")).status_code == 200
+            assert (await client.get("/api/events?once=true")).status_code == 200
+            mcp_init = await client.post(
+                "/mcp",
+                headers={
+                    "Accept": "application/json, text/event-stream",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {},
+                        "clientInfo": {"name": "open-e2e", "version": "1.0"},
+                    },
+                },
+            )
+            assert mcp_init.status_code == 200, mcp_init.text

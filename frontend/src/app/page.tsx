@@ -5,7 +5,7 @@ import { IconPlus } from "@/components/Icons";
 import { InviteModal } from "@/components/InviteModal";
 import { PlaygroundDrawer } from "@/components/PlaygroundDrawer";
 import { StudioHeader } from "@/components/StudioHeader";
-import { CreateVoiceModal, TokenModal } from "@/components/StudioModals";
+import { CreateVoiceModal } from "@/components/StudioModals";
 import { VoiceTable } from "@/components/VoiceTable";
 import {
   ApiError,
@@ -15,10 +15,7 @@ import {
   fetchHealth,
   listVoices,
   loadStoredTenant,
-  loadStoredToken,
   publishVoice,
-  saveStoredTenant,
-  saveStoredToken,
 } from "@/lib/api";
 import { type SseConnectionState, subscribeJobEvents } from "@/lib/sse";
 import type {
@@ -45,7 +42,6 @@ const STATUS_FILTERS: Array<{ label: string; value: VoiceStatus | "" }> = [
 ];
 
 export default function StudioPage() {
-  const [token, setToken] = useState("");
   const [tenantId, setTenantId] = useState("default");
   const [hydrated, setHydrated] = useState(false);
 
@@ -61,10 +57,6 @@ export default function StudioPage() {
 
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-
-  const [tokenModalOpen, setTokenModalOpen] = useState(false);
-  const [tokenDraft, setTokenDraft] = useState("");
-  const [tenantDraft, setTenantDraft] = useState("default");
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -101,14 +93,10 @@ export default function StudioPage() {
   }, []);
 
   const loadVoices = useCallback(
-    async (activeToken: string, activeTenant: string, filter: VoiceStatus | "") => {
-      if (!activeToken.trim()) {
-        setVoices([]);
-        return;
-      }
+    async (activeTenant: string, filter: VoiceStatus | "") => {
       setLoadingVoices(true);
       try {
-        const items = await listVoices(activeToken, activeTenant, filter);
+        const items = await listVoices(activeTenant, filter);
         setVoices(items);
       } catch (err) {
         const msg =
@@ -124,50 +112,35 @@ export default function StudioPage() {
   );
 
   useEffect(() => {
-    const storedToken = loadStoredToken();
     const storedTenant = loadStoredTenant();
-    setToken(storedToken);
     setTenantId(storedTenant);
-    setTokenDraft(storedToken);
-    setTenantDraft(storedTenant);
     setHydrated(true);
     void loadHealth();
   }, [loadHealth]);
 
   useEffect(() => {
     if (!hydrated) return;
-    void loadVoices(token, tenantId, statusFilter);
-  }, [hydrated, token, tenantId, statusFilter, loadVoices]);
+    void loadVoices(tenantId, statusFilter);
+  }, [hydrated, tenantId, statusFilter, loadVoices]);
 
   useEffect(() => {
-    if (!hydrated || !token.trim()) {
-      setSseState("idle");
+    if (!hydrated) {
       return;
     }
     return subscribeJobEvents({
-      token,
       tenantId,
       onStateChange: setSseState,
       onProgress: (ev) => {
         setLatestProgress(ev);
         if (ev.status === "ok" || ev.status === "failed") {
-          void loadVoices(token, tenantId, statusFilter);
+          void loadVoices(tenantId, statusFilter);
         }
       },
     });
-  }, [hydrated, token, tenantId, statusFilter, loadVoices]);
+  }, [hydrated, tenantId, statusFilter, loadVoices]);
 
   const selectedVoice =
     voices.find((v) => v.voice_id === selectedVoiceId) ?? null;
-
-  const handleSaveToken = () => {
-    saveStoredToken(tokenDraft);
-    saveStoredTenant(tenantDraft);
-    setToken(tokenDraft.trim());
-    setTenantId(tenantDraft.trim() || "default");
-    setTokenModalOpen(false);
-    notify("連線設定已更新");
-  };
 
   const handleCreateVoice = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,7 +150,7 @@ export default function StudioPage() {
     }
     setCreatingVoice(true);
     try {
-      const created = await createVoice(token, tenantId, {
+      const created = await createVoice(tenantId, {
         display_name: newName.trim(),
         language_tags: [newLang],
         default_speed: newSpeed,
@@ -197,7 +170,7 @@ export default function StudioPage() {
 
   const handlePublish = async (voice: VoiceProfile) => {
     try {
-      const res = await publishVoice(token, tenantId, voice.voice_id);
+      const res = await publishVoice(tenantId, voice.voice_id);
       setVoices((prev) =>
         prev.map((v) => (v.voice_id === res.voice.voice_id ? res.voice : v)),
       );
@@ -211,7 +184,7 @@ export default function StudioPage() {
 
   const handleArchive = async (voice: VoiceProfile) => {
     try {
-      const updated = await archiveVoice(token, tenantId, voice.voice_id);
+      const updated = await archiveVoice(tenantId, voice.voice_id);
       setVoices((prev) =>
         prev.map((v) => (v.voice_id === updated.voice_id ? updated : v)),
       );
@@ -228,7 +201,6 @@ export default function StudioPage() {
     setInviteBusy(true);
     try {
       const res = await createVoiceInvite(
-        token,
         tenantId,
         inviteTarget.voice_id,
         { ttl_hours: ttlHours, prompt_script: promptScript },
@@ -250,7 +222,6 @@ export default function StudioPage() {
         health={health}
         healthError={healthError}
         sseState={sseState}
-        hasToken={Boolean(token.trim())}
         drawerOpen={drawerOpen && Boolean(selectedVoice)}
         onToggleDrawer={() => {
           if (!selectedVoice && voices.length > 0) {
@@ -260,42 +231,11 @@ export default function StudioPage() {
             setDrawerOpen((prev) => !prev);
           }
         }}
-        onOpenTokenModal={() => {
-          setTokenDraft(token);
-          setTenantDraft(tenantId);
-          setTokenModalOpen(true);
-        }}
         onRefresh={() => {
           void loadHealth();
-          void loadVoices(token, tenantId, statusFilter);
+          void loadVoices(tenantId, statusFilter);
         }}
       />
-
-      {!token.trim() && hydrated && (
-        <div
-          style={{
-            padding: "8px 12px",
-            borderBottom: "1px solid var(--border)",
-            background: "var(--surface-2)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-            flexWrap: "wrap",
-          }}
-        >
-          <span style={{ fontSize: 13 }}>
-            尚未設定 Bearer API Token，請點擊設定以載入與管理租戶聲線。
-          </span>
-          <button
-            type="button"
-            className="action-btn action-btn-primary"
-            onClick={() => setTokenModalOpen(true)}
-          >
-            設定 API Token
-          </button>
-        </div>
-      )}
 
       <div className="workspace-main">
         <main className="registry-pane">
@@ -324,7 +264,6 @@ export default function StudioPage() {
               <button
                 type="button"
                 className="action-btn action-btn-primary"
-                disabled={!token.trim()}
                 onClick={() => setCreateModalOpen(true)}
               >
                 <IconPlus size={14} />
@@ -353,7 +292,6 @@ export default function StudioPage() {
         {drawerOpen && selectedVoice && (
           <PlaygroundDrawer
             voice={selectedVoice}
-            token={token}
             tenantId={tenantId}
             latestProgress={latestProgress}
             onClose={() => setDrawerOpen(false)}
@@ -368,17 +306,6 @@ export default function StudioPage() {
           />
         )}
       </div>
-
-      {tokenModalOpen && (
-        <TokenModal
-          tokenDraft={tokenDraft}
-          tenantDraft={tenantDraft}
-          onChangeToken={setTokenDraft}
-          onChangeTenant={setTenantDraft}
-          onClose={() => setTokenModalOpen(false)}
-          onSave={handleSaveToken}
-        />
-      )}
 
       {createModalOpen && (
         <CreateVoiceModal

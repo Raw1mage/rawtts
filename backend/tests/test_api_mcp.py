@@ -384,3 +384,98 @@ async def test_mcp_streamable_http_tools_end_to_end(tmp_path: Path) -> None:
             )
             assert status_res["status"] == "ok"
             assert status_res["completed_items"] == 2
+
+
+@pytest.mark.asyncio
+async def test_open_mode_without_api_token_allows_unauthenticated_access(
+    tmp_path: Path,
+) -> None:
+    """When RAWTTS_API_TOKEN is empty/unset, REST, SSE, /v1, and /mcp require no Bearer auth."""
+    cfg = StorageConfig(
+        data_dir=tmp_path,
+        db_backend="sqlite",
+        sqlite_path=tmp_path / "rawtts_open.sqlite",
+        blob_backend="local",
+        signing_secret="open-mode-hmac-secret",
+    )
+    app = create_app(
+        storage_config=cfg,
+        api_token="",
+        default_provider=ProviderName.MOCK,
+    )
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+        ) as client:
+            # 1. /api/voices without Authorization header
+            voices = await client.get("/api/voices")
+            assert voices.status_code == 200, voices.text
+            assert voices.json() == {"voices": []}
+
+            created = await client.post(
+                "/api/voices",
+                json={"display_name": "Open Voice", "language_tags": ["zh-TW"]},
+            )
+            assert created.status_code == 201, created.text
+            voice_id = created.json()["voice_id"]
+
+            inv = await client.post(f"/api/voices/{voice_id}/invites")
+            assert inv.status_code == 201
+            wav_bytes = _make_clean_wav(duration_sec=6.0)
+            up = await client.post(
+                f"/api/invites/{inv.json()['invite_token']}/upload",
+                files={
+                    "reference_audio": ("ref.wav", wav_bytes, "audio/wav"),
+                    "consent_audio": ("consent.wav", wav_bytes, "audio/wav"),
+                },
+                data={
+                    "ref_transcript": "開放模式測試。",
+                    "consent_code": inv.json()["consent_code"],
+                },
+            )
+            assert up.status_code == 200, up.text
+            pub = await client.post(f"/api/voices/{voice_id}/publish")
+            assert pub.status_code == 200
+
+            # 2. /api/events SSE without Authorization header
+            sse = await client.get("/api/events?once=true")
+            assert sse.status_code == 200
+            assert "event: connected" in sse.text
+
+            # 3. /v1/audio/speech without Authorization header
+            speech = await client.post(
+                "/v1/audio/speech",
+                json={"model": "rawtts-v1", "input": "Hello 台灣", "voice": voice_id},
+            )
+            assert speech.status_code == 200, speech.text
+            assert speech.content[:4] == b"RIFF"
+
+            # 4. /mcp initialize + tools/list without Authorization header
+            mcp_headers = {
+                "Accept": "application/json, text/event-stream",
+                "Content-Type": "application/json",
+            }
+            init_resp = await client.post(
+                "/mcp",
+                headers=mcp_headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {},
+                        "clientInfo": {"name": "open-client", "version": "1.0"},
+                    },
+                },
+            )
+            assert init_resp.status_code == 200, init_resp.text
+            session_id = init_resp.headers["mcp-session-id"]
+            listed = await client.post(
+                "/mcp",
+                headers={**mcp_headers, "mcp-session-id": session_id},
+                json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            )
+            assert listed.status_code == 200, listed.text
+            assert len(listed.json()["result"]["tools"]) == 5
