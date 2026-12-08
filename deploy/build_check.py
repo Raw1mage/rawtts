@@ -168,7 +168,7 @@ def check_docker_stack(repo_root: Path | None = None) -> dict[str, Any]:
                 "NEXT_PUBLIC_BASE_PATH=/rawtts",
                 "NEXT_PUBLIC_UXBR_ENABLED=true",
                 "NEXT_PUBLIC_UXBR_ORIGIN=https://cms.thesmart.cc",
-                "NEXT_PUBLIC_UXBR_PROJECT=rawtts",
+                "NEXT_PUBLIC_UXBR_PROJECT=6c7cccb888a0f24a85d8ff7eda46b62d9e7e6f88",
             ),
             "env_example",
         )

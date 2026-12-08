@@ -21,7 +21,9 @@ export default function RootLayout({
   const uxbrEnabled = process.env.NEXT_PUBLIC_UXBR_ENABLED !== "false";
   const uxbrOrigin =
     process.env.NEXT_PUBLIC_UXBR_ORIGIN ?? "https://cms.thesmart.cc";
-  const uxbrProject = process.env.NEXT_PUBLIC_UXBR_PROJECT ?? "rawtts";
+  const uxbrProject =
+    process.env.NEXT_PUBLIC_UXBR_PROJECT ??
+    "6c7cccb888a0f24a85d8ff7eda46b62d9e7e6f88";
 
   return (
     <html lang="zh-Hant">

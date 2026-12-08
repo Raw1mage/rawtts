@@ -32,7 +32,7 @@ services:
         NEXT_PUBLIC_BASE_PATH: ${NEXT_PUBLIC_BASE_PATH:-/rawtts}
         NEXT_PUBLIC_UXBR_ENABLED: ${NEXT_PUBLIC_UXBR_ENABLED:-true}
         NEXT_PUBLIC_UXBR_ORIGIN: ${NEXT_PUBLIC_UXBR_ORIGIN:-https://cms.thesmart.cc}
-        NEXT_PUBLIC_UXBR_PROJECT: ${NEXT_PUBLIC_UXBR_PROJECT:-rawtts}
+        NEXT_PUBLIC_UXBR_PROJECT: ${NEXT_PUBLIC_UXBR_PROJECT:-6c7cccb888a0f24a85d8ff7eda46b62d9e7e6f88}
     environment:
       NEXT_PUBLIC_BASE_PATH: ${NEXT_PUBLIC_BASE_PATH:-/rawtts}
     restart: unless-stopped
