@@ -113,3 +113,6 @@ flowchart LR
 - `backend/app/synthesis/providers/router.py` — `InferenceRouter,InferenceProvider` — A22 non-fallback GPU satellite router (mock, http-worker, dginfra-batch, vgpumcp-slot)
 - `backend/app/synthesis/deck_batch.py` — `DeckBatchService` — A23 bounded-parallel slide-deck TTS, SRT generation, and ZIP archive builder
 - `backend/app/synthesis/service.py` — `SynthesisFacade,SynthesisService` — A2 synthesis orchestration facade for single, preview, warmup, and deck batch
+- `backend/app/api/rest.py` — `create_rest_router, verify_bearer_token, BearerAuthMiddleware, EventBus, MetricsRegistry` — A41 REST API, Bearer auth, OpenAI /v1/audio/speech, signed /blobs/{token}, and SSE EventBus
+- `backend/app/mcp/server.py` — `mcp_app, register_mcp_tools, create_mcp_server` — A42 Streamable-HTTP /mcp server exposing 5 TTS tools with signed URLs and zero Base64 blobs
+- `backend/app/main.py` — `create_app, app` — A4 Unified FastAPI + Streamable-HTTP MCP entrypoint with /health and /metrics

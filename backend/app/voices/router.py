@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from collections.abc import Sequence
+from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Header, UploadFile
 from fastapi.responses import JSONResponse
@@ -51,11 +52,13 @@ def create_voice_router(
     publisher: VoicePublisher,
     *,
     default_tenant: str = "default",
+    voice_dependencies: Sequence[Any] | None = None,
 ) -> APIRouter:
     """Build an APIRouter wired to VoiceService, AudioIngestService, and VoicePublisher."""
     api = APIRouter(prefix="/api", tags=["voices"])
+    protected_deps = list(voice_dependencies or [])
 
-    @api.post("/voices", status_code=201)
+    @api.post("/voices", status_code=201, dependencies=protected_deps)
     async def create_voice(
         body: CreateVoiceRequest,
         x_tenant_id: Annotated[str | None, Header()] = None,
@@ -75,7 +78,7 @@ def create_voice_router(
         except RawTTSError as exc:
             return _error_response(exc)
 
-    @api.get("/voices")
+    @api.get("/voices", dependencies=protected_deps)
     async def list_voices(
         status: VoiceStatus | None = None,
         x_tenant_id: Annotated[str | None, Header()] = None,
@@ -87,7 +90,7 @@ def create_voice_router(
             content={"voices": [v.model_dump(mode="json") for v in voices]},
         )
 
-    @api.get("/voices/{voice_id}")
+    @api.get("/voices/{voice_id}", dependencies=protected_deps)
     async def get_voice(
         voice_id: str,
         x_tenant_id: Annotated[str | None, Header()] = None,
@@ -99,7 +102,7 @@ def create_voice_router(
         except RawTTSError as exc:
             return _error_response(exc)
 
-    @api.patch("/voices/{voice_id}/dictionary")
+    @api.patch("/voices/{voice_id}/dictionary", dependencies=protected_deps)
     async def update_dictionary(
         voice_id: str,
         body: UpdateDictRequest,
@@ -117,7 +120,7 @@ def create_voice_router(
         except RawTTSError as exc:
             return _error_response(exc)
 
-    @api.post("/voices/{voice_id}/invites", status_code=201)
+    @api.post("/voices/{voice_id}/invites", status_code=201, dependencies=protected_deps)
     async def create_invite(
         voice_id: str,
         body: CreateInviteRequest | None = None,
@@ -148,7 +151,7 @@ def create_voice_router(
         except RawTTSError as exc:
             return _error_response(exc)
 
-    @api.post("/voices/{voice_id}/publish")
+    @api.post("/voices/{voice_id}/publish", dependencies=protected_deps)
     async def publish_voice(
         voice_id: str,
         body: PublishVoiceRequest | None = None,
@@ -175,7 +178,7 @@ def create_voice_router(
         except RawTTSError as exc:
             return _error_response(exc)
 
-    @api.post("/voices/{voice_id}/archive")
+    @api.post("/voices/{voice_id}/archive", dependencies=protected_deps)
     async def archive_voice(
         voice_id: str,
         x_tenant_id: Annotated[str | None, Header()] = None,

@@ -24,9 +24,9 @@ All tasks below map 1:1 to `idef0.json` activities (`A1`..`A5`). Close every com
 
 ## 4. Unified REST, Streamable-HTTP MCP & Web Studio (`A4`)
 
-- [ ] 4.1 Implement REST API router, Bearer token authentication, OpenAI-compatible `/v1/audio/speech`, signed `/blobs/{token}` download route, and `/api/events` SSE stream — artifact: backend/app/api/rest.py
-- [ ] 4.2 Implement FastMCP Streamable-HTTP `/mcp` server exposing `tts_list_voices`, `tts_synthesize`, `tts_synthesize_deck`, `tts_job_status`, and `tts_pronunciation_dict` (zero Base64 blobs) — artifact: backend/app/mcp/server.py
-- [ ] 4.3 Wire unified FastAPI + FastMCP application entrypoint (`backend/app/main.py`) with `/health` and `/metrics` — artifact: backend/app/main.py
+- [x] 4.1 Implement REST API router, Bearer token authentication, OpenAI-compatible `/v1/audio/speech`, signed `/blobs/{token}` download route, and `/api/events` SSE stream — artifact: backend/app/api/rest.py
+- [x] 4.2 Implement FastMCP Streamable-HTTP `/mcp` server exposing `tts_list_voices`, `tts_synthesize`, `tts_synthesize_deck`, `tts_job_status`, and `tts_pronunciation_dict` (zero Base64 blobs) — artifact: backend/app/mcp/server.py
+- [x] 4.3 Wire unified FastAPI + FastMCP application entrypoint (`backend/app/main.py`) with `/health` and `/metrics` — artifact: backend/app/main.py
 - [ ] 4.4 Build Next.js Web Studio (voice list, invite link generator, no-login teleprompter recorder with live Web Audio SNR/clipping meter, Playground with real-time dictionary editor, and default-on stealth `paired-only` UXBR with kill-switch) — artifact: frontend/src/app/page.tsx
 
 ## 5. Dockerlab Packaging & Independent Verification (`A5`)
