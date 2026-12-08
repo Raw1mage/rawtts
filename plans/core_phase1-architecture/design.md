@@ -116,3 +116,4 @@ flowchart LR
 - `backend/app/api/rest.py` — `create_rest_router, verify_bearer_token, BearerAuthMiddleware, EventBus, MetricsRegistry` — A41 REST API, Bearer auth, OpenAI /v1/audio/speech, signed /blobs/{token}, and SSE EventBus
 - `backend/app/mcp/server.py` — `mcp_app, register_mcp_tools, create_mcp_server` — A42 Streamable-HTTP /mcp server exposing 5 TTS tools with signed URLs and zero Base64 blobs
 - `backend/app/main.py` — `create_app, app` — A4 Unified FastAPI + Streamable-HTTP MCP entrypoint with /health and /metrics
+- `frontend/src/app/page.tsx` — `StudioPage` — A43 Next.js Web Studio, invite recorder, Playground, and stealth paired-only UXBR

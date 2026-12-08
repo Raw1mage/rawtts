@@ -1,0 +1,637 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  ApiError,
+  resolveBlobUrl,
+  synthesizeDeck,
+  synthesizeSingle,
+  updateVoiceDictionary,
+} from "@/lib/api";
+import type {
+  JobProgressEvent,
+  ProviderName,
+  SynthesisDeckResponse,
+  SynthesisSingleResponse,
+  VoiceProfile,
+} from "@/lib/types";
+import { IconClose, IconPlus } from "./Icons";
+
+interface PlaygroundDrawerProps {
+  voice: VoiceProfile | null;
+  token: string;
+  tenantId: string;
+  latestProgress: JobProgressEvent | null;
+  onClose: () => void;
+  onVoiceUpdated: (voice: VoiceProfile) => void;
+  onNotify: (msg: string, isError?: boolean) => void;
+}
+
+interface DictRow {
+  term: string;
+  reading: string;
+}
+
+interface SlideRow {
+  slide_id: string;
+  text: string;
+}
+
+const PROVIDERS: ProviderName[] = [
+  "mock",
+  "http-worker",
+  "dginfra-batch",
+  "vgpumcp-slot",
+];
+
+export function PlaygroundDrawer({
+  voice,
+  token,
+  tenantId,
+  latestProgress,
+  onClose,
+  onVoiceUpdated,
+  onNotify,
+}: PlaygroundDrawerProps) {
+  const [tab, setTab] = useState<"single" | "deck">("single");
+  const [provider, setProvider] = useState<ProviderName>("mock");
+  const [speed, setSpeed] = useState(1.0);
+  const [text, setText] = useState(
+    "歡迎使用 RawTTS 台灣語音工作站。[0.5s] 我們支援專案簡報與中英混讀合成。",
+  );
+  const [dictRows, setDictRows] = useState<DictRow[]>([]);
+  const [savingDict, setSavingDict] = useState(false);
+
+  const [synthBusy, setSynthBusy] = useState(false);
+  const [singleResult, setSingleResult] =
+    useState<SynthesisSingleResponse | null>(null);
+
+  const [slides, setSlides] = useState<SlideRow[]>([
+    { slide_id: "P01", text: "大家好，這是第一頁簡報的旁白測試。" },
+    { slide_id: "P02", text: "第二頁介紹 API 與 MCP 自動化串接流程。" },
+  ]);
+  const [deckBusy, setDeckBusy] = useState(false);
+  const [deckResult, setDeckResult] = useState<SynthesisDeckResponse | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!voice) return;
+    setSpeed(voice.default_speed || 1.0);
+    const entries = Object.entries(voice.pronunciation_dict || {}).map(
+      ([term, reading]) => ({ term, reading }),
+    );
+    setDictRows(entries);
+    setSingleResult(null);
+    setDeckResult(null);
+  }, [voice]);
+
+  if (!voice) return null;
+
+  const canPreview = voice.status === "PREVIEW_READY";
+  const canSynth = voice.status === "PUBLISHED";
+
+  const buildDictMap = (): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const row of dictRows) {
+      const k = row.term.trim();
+      const v = row.reading.trim();
+      if (k && v) out[k] = v;
+    }
+    return out;
+  };
+
+  const handleSaveDict = async () => {
+    setSavingDict(true);
+    try {
+      const updated = await updateVoiceDictionary(
+        token,
+        tenantId,
+        voice.voice_id,
+        buildDictMap(),
+        true,
+      );
+      onVoiceUpdated(updated);
+      onNotify("發音字典已儲存");
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "儲存字典失敗";
+      onNotify(msg, true);
+    } finally {
+      setSavingDict(false);
+    }
+  };
+
+  const handleSynthesizeSingle = async (previewMode: boolean) => {
+    if (!text.trim()) {
+      onNotify("請輸入合成文字", true);
+      return;
+    }
+    setSynthBusy(true);
+    try {
+      const res = await synthesizeSingle(token, tenantId, {
+        voice_id: voice.voice_id,
+        text: text.trim(),
+        speed,
+        provider,
+        dict_overrides: buildDictMap(),
+        preview: previewMode,
+      });
+      setSingleResult(res);
+      onNotify(`合成完成 (${res.duration_sec.toFixed(2)}s)`);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? `[${err.errorCode}] ${err.message}` : "合成失敗";
+      onNotify(msg, true);
+    } finally {
+      setSynthBusy(false);
+    }
+  };
+
+  const handleSynthesizeDeck = async () => {
+    const validSlides = slides
+      .map((s) => ({ slide_id: s.slide_id.trim(), text: s.text.trim() }))
+      .filter((s) => s.slide_id && s.text);
+    if (validSlides.length === 0) {
+      onNotify("請至少填寫一頁有效的投影片文字", true);
+      return;
+    }
+    setDeckBusy(true);
+    try {
+      const res = await synthesizeDeck(token, tenantId, {
+        voice_id: voice.voice_id,
+        slides: validSlides,
+        speed,
+        provider,
+        dict_overrides: buildDictMap(),
+      });
+      setDeckResult(res);
+      onNotify(`簡報批次合成完成 (${res.slide_count} 頁)`);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError ? `[${err.errorCode}] ${err.message}` : "批次合成失敗";
+      onNotify(msg, true);
+    } finally {
+      setDeckBusy(false);
+    }
+  };
+
+  const activeProgress =
+    latestProgress && latestProgress.voice_id === voice.voice_id
+      ? latestProgress
+      : null;
+
+  return (
+    <aside className="playground-drawer" aria-label="語音測試與發音字典面板">
+      <div className="drawer-header">
+        <div style={{ minWidth: 0 }}>
+          <div className="cell-title">{voice.display_name}</div>
+          <div className="cell-subline">
+            {voice.voice_id} · {voice.status}
+          </div>
+        </div>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onClose}
+          aria-label="關閉面板"
+          title="關閉面板"
+        >
+          <IconClose />
+        </button>
+      </div>
+
+      <div className="drawer-tabs">
+        <button
+          type="button"
+          className={`drawer-tab ${tab === "single" ? "drawer-tab-active" : ""}`}
+          onClick={() => setTab("single")}
+        >
+          單句測試與發音字典
+        </button>
+        <button
+          type="button"
+          className={`drawer-tab ${tab === "deck" ? "drawer-tab-active" : ""}`}
+          onClick={() => setTab("deck")}
+        >
+          簡報批次合成
+        </button>
+      </div>
+
+      <div className="drawer-body">
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 8,
+          }}
+        >
+          <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              GPU Satellite
+            </span>
+            <select
+              className="select-ctrl"
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as ProviderName)}
+            >
+              {PROVIDERS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              語速 ({speed.toFixed(2)}x)
+            </span>
+            <input
+              type="range"
+              min={0.5}
+              max={2.0}
+              step={0.05}
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+              style={{ marginTop: 8 }}
+            />
+          </label>
+        </div>
+
+        {tab === "single" ? (
+          <>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  測試文本
+                </span>
+                <button
+                  type="button"
+                  className="action-btn"
+                  style={{ height: 28, fontSize: 12, padding: "0 8px" }}
+                  onClick={() => setText((prev) => `${prev}[0.5s]`)}
+                >
+                  插入 [0.5s] 停頓
+                </button>
+              </div>
+              <textarea
+                rows={4}
+                className="textarea-ctrl"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="action-btn"
+                  style={{ flex: 1 }}
+                  disabled={synthBusy || (!canPreview && !canSynth)}
+                  onClick={() => void handleSynthesizeSingle(true)}
+                >
+                  {synthBusy ? "處理中..." : "試聽合成 (Preview)"}
+                </button>
+                <button
+                  type="button"
+                  className="action-btn action-btn-primary"
+                  style={{ flex: 1 }}
+                  disabled={synthBusy || !canSynth}
+                  onClick={() => void handleSynthesizeSingle(false)}
+                >
+                  {synthBusy ? "處理中..." : "正式合成"}
+                </button>
+              </div>
+              {!canPreview && !canSynth && (
+                <div style={{ fontSize: 12, color: "var(--warn)" }}>
+                  聲線狀態為 {voice.status}，需先完成錄音邀請上傳才可合成。
+                </div>
+              )}
+            </div>
+
+            {singleResult && (
+              <div className="panel-box">
+                <div style={{ fontSize: 12, fontWeight: 600 }}>
+                  合成結果 ({singleResult.provider})
+                </div>
+                <audio
+                  controls
+                  src={resolveBlobUrl(singleResult.audio_url)}
+                  style={{ width: "100%" }}
+                />
+                <div className="cell-subline">
+                  時長 {singleResult.duration_sec.toFixed(2)}s ·{" "}
+                  {singleResult.sample_rate}Hz
+                </div>
+                <div className="cell-subline">
+                  SHA256: {singleResult.sha256.slice(0, 16)}…
+                </div>
+                <a
+                  href={resolveBlobUrl(singleResult.audio_url)}
+                  download={`${singleResult.job_id}.wav`}
+                  className="action-btn"
+                  style={{ textDecoration: "none", justifyContent: "center" }}
+                >
+                  下載 WAV
+                </a>
+              </div>
+            )}
+
+            <div
+              style={{
+                borderTop: "1px solid var(--border)",
+                paddingTop: 10,
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <span style={{ fontSize: 12, fontWeight: 600 }}>
+                  台灣詞彙發音字典
+                </span>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ width: 30, height: 30 }}
+                    aria-label="新增字典詞條"
+                    title="新增字典詞條"
+                    onClick={() =>
+                      setDictRows((prev) => [...prev, { term: "", reading: "" }])
+                    }
+                  >
+                    <IconPlus size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="action-btn"
+                    style={{ height: 30, fontSize: 12, padding: "0 10px" }}
+                    disabled={savingDict}
+                    onClick={() => void handleSaveDict()}
+                  >
+                    {savingDict ? "儲存中" : "儲存字典"}
+                  </button>
+                </div>
+              </div>
+
+              {dictRows.length === 0 ? (
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  尚無自訂詞條（例：SQL → S Q L、和弦 → ㄏㄜˊ ㄒㄧㄢˊ）
+                </div>
+              ) : (
+                dictRows.map((row, idx) => (
+                  <div
+                    key={idx}
+                    style={{ display: "flex", gap: 6, alignItems: "center" }}
+                  >
+                    <input
+                      type="text"
+                      placeholder="詞彙"
+                      className="input-ctrl"
+                      style={{ flex: 1, minWidth: 0 }}
+                      value={row.term}
+                      onChange={(e) =>
+                        setDictRows((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, term: e.target.value } : r,
+                          ),
+                        )
+                      }
+                    />
+                    <input
+                      type="text"
+                      placeholder="讀音替換"
+                      className="input-ctrl"
+                      style={{ flex: 1, minWidth: 0 }}
+                      value={row.reading}
+                      onChange={(e) =>
+                        setDictRows((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, reading: e.target.value } : r,
+                          ),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="移除詞條"
+                      title="移除詞條"
+                      onClick={() =>
+                        setDictRows((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                    >
+                      <IconClose size={14} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 600 }}>
+                投影片腳本 ({slides.length} 頁)
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 30, height: 30 }}
+                aria-label="新增投影片"
+                title="新增投影片"
+                onClick={() =>
+                  setSlides((prev) => [
+                    ...prev,
+                    {
+                      slide_id: `P${String(prev.length + 1).padStart(2, "0")}`,
+                      text: "",
+                    },
+                  ])
+                }
+              >
+                <IconPlus size={14} />
+              </button>
+            </div>
+
+            {slides.map((s, idx) => (
+              <div
+                key={idx}
+                style={{
+                  border: "1px solid var(--border)",
+                  padding: 8,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input
+                    type="text"
+                    className="input-ctrl"
+                    style={{ width: 84, fontFamily: "var(--font-mono)" }}
+                    value={s.slide_id}
+                    onChange={(e) =>
+                      setSlides((prev) =>
+                        prev.map((r, i) =>
+                          i === idx ? { ...r, slide_id: e.target.value } : r,
+                        ),
+                      )
+                    }
+                  />
+                  <span style={{ flex: 1 }} />
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ width: 30, height: 30 }}
+                    disabled={slides.length <= 1}
+                    aria-label="移除投影片"
+                    title="移除投影片"
+                    onClick={() =>
+                      setSlides((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                  >
+                    <IconClose size={14} />
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  className="textarea-ctrl"
+                  placeholder="輸入此頁旁白..."
+                  value={s.text}
+                  onChange={(e) =>
+                    setSlides((prev) =>
+                      prev.map((r, i) =>
+                        i === idx ? { ...r, text: e.target.value } : r,
+                      ),
+                    )
+                  }
+                />
+              </div>
+            ))}
+
+            <button
+              type="button"
+              className="action-btn action-btn-primary"
+              disabled={deckBusy || !canSynth}
+              onClick={() => void handleSynthesizeDeck()}
+            >
+              {deckBusy ? "批次合成中..." : "執行簡報批次合成"}
+            </button>
+            {!canSynth && (
+              <div style={{ fontSize: 12, color: "var(--warn)" }}>
+                僅 PUBLISHED 狀態聲線可執行簡報批次合成。
+              </div>
+            )}
+
+            {activeProgress && (
+              <div className="panel-box">
+                <div style={{ fontSize: 12, fontWeight: 600 }}>
+                  即時進度 (SSE): {activeProgress.completed_items}/
+                  {activeProgress.total_items} · {activeProgress.status}
+                </div>
+                <div className="meter-bar-track">
+                  <div
+                    className="meter-bar-fill"
+                    style={{
+                      width: `${
+                        activeProgress.total_items > 0
+                          ? Math.round(
+                              (activeProgress.completed_items /
+                                activeProgress.total_items) *
+                                100,
+                            )
+                          : 0
+                      }%`,
+                      background: "var(--accent)",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {deckResult && (
+              <div className="panel-box">
+                <div style={{ fontSize: 12, fontWeight: 600 }}>
+                  批次結果 · 總時長 {deckResult.total_duration_sec.toFixed(2)}s
+                </div>
+                {deckResult.archive_url && (
+                  <a
+                    href={resolveBlobUrl(deckResult.archive_url)}
+                    download={`${deckResult.job_id}.zip`}
+                    className="action-btn action-btn-primary"
+                    style={{ textDecoration: "none", justifyContent: "center" }}
+                  >
+                    下載完整 ZIP 音檔包
+                  </a>
+                )}
+                {deckResult.items.map((item) => (
+                  <div
+                    key={item.item_id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      borderTop: "1px solid var(--border)",
+                      paddingTop: 6,
+                      fontSize: 12,
+                    }}
+                  >
+                    <span style={{ fontFamily: "var(--font-mono)" }}>
+                      {item.item_id} ({item.duration_sec.toFixed(2)}s)
+                    </span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <a
+                        href={resolveBlobUrl(item.audio_url)}
+                        download={`${item.item_id}.wav`}
+                        className="action-btn"
+                        style={{
+                          height: 28,
+                          fontSize: 12,
+                          textDecoration: "none",
+                        }}
+                      >
+                        WAV
+                      </a>
+                      {item.srt_url && (
+                        <a
+                          href={resolveBlobUrl(item.srt_url)}
+                          download={`${item.item_id}.srt`}
+                          className="action-btn"
+                          style={{
+                            height: 28,
+                            fontSize: 12,
+                            textDecoration: "none",
+                          }}
+                        >
+                          SRT
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}
