@@ -65,6 +65,31 @@ export class ApiError extends Error {
   }
 }
 
+const AUDIO_ERROR_HINTS: Record<string, string> = {
+  AUDIO_TOO_SHORT: "錄音或音檔有效長度需介於 5–30 秒且包含清晰人聲",
+  AUDIO_LOW_SNR:
+    "環境雜訊過高或缺少安靜基底（需 SNR ≥ 18 dB；建議錄音前後各保留約 1 秒安靜停頓）",
+  AUDIO_CLIPPED:
+    "音量過大發生破音／削波，請離麥克風稍遠或調低輸入音量後重錄",
+  AUDIO_FORMAT_UNSUPPORTED:
+    "音檔格式不符（請上傳未壓縮 16-bit/24-bit PCM WAV、取樣率 ≥ 16 kHz）",
+};
+
+/** Format audio upload/validation ApiError with Traditional Chinese guidance and exact backend detail. */
+export function formatAudioApiError(
+  err: unknown,
+  fallback = "上傳音檔失敗，請重試。",
+): string {
+  if (err instanceof ApiError) {
+    const hint = AUDIO_ERROR_HINTS[err.errorCode];
+    if (hint) {
+      return `${hint}（[${err.errorCode}] ${err.message}）`;
+    }
+    return `[${err.errorCode}] ${err.message}`;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
 async function requestJson<T>(
   path: string,
   options: {
@@ -110,12 +135,26 @@ async function requestJson<T>(
       typeof parsed.error_code === "string"
         ? parsed.error_code
         : `HTTP_${res.status}`;
-    const errMsg =
-      typeof parsed.message === "string"
-        ? parsed.message
-        : typeof parsed.detail === "string"
-          ? parsed.detail
-          : `Request failed with HTTP ${res.status}`;
+    let errMsg = `Request failed with HTTP ${res.status}`;
+    if (typeof parsed.error_message === "string" && parsed.error_message) {
+      errMsg = parsed.error_message;
+    } else if (typeof parsed.message === "string" && parsed.message) {
+      errMsg = parsed.message;
+    } else if (typeof parsed.detail === "string" && parsed.detail) {
+      errMsg = parsed.detail;
+    } else if (Array.isArray(parsed.detail) && parsed.detail.length > 0) {
+      errMsg = parsed.detail
+        .map((item) => {
+          if (item && typeof item === "object") {
+            const rec = item as Record<string, unknown>;
+            const loc = Array.isArray(rec.loc) ? rec.loc.join(".") : "";
+            const msg = typeof rec.msg === "string" ? rec.msg : JSON.stringify(rec);
+            return loc ? `${loc}: ${msg}` : msg;
+          }
+          return String(item);
+        })
+        .join("; ");
+    }
     throw new ApiError(res.status, errCode, errMsg);
   }
 

@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { IconMic } from "@/components/Icons";
 import {
   ApiError,
+  formatAudioApiError,
   getInvitePublic,
   resolveBlobUrl,
   uploadInviteAudio,
@@ -211,11 +212,7 @@ export default function InviteRecorderPage() {
       });
       setUploadResult(res);
     } catch (err) {
-      setSubmitError(
-        err instanceof ApiError
-          ? `[${err.errorCode}] ${err.message}`
-          : "上傳音檔失敗，請重試。",
-      );
+      setSubmitError(formatAudioApiError(err, "上傳音檔失敗，請重試。"));
     } finally {
       setSubmitting(false);
     }
