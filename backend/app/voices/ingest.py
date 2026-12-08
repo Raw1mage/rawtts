@@ -239,21 +239,87 @@ class AudioIngestService:
 
         ref_key = f"voices/{voice.voice_id}/ref_{invite.invite_id}.wav"
         consent_key = f"voices/{voice.voice_id}/consent_{invite.invite_id}.wav"
+        result = await self._persist_ingested_sample(
+            voice,
+            ref_key=ref_key,
+            norm_ref_wav=norm_ref_wav,
+            metrics=metrics,
+            ref_transcript=ref_transcript,
+            consent_key=consent_key,
+            norm_consent_wav=norm_consent_wav,
+        )
+        await self._voices.consume_invite(invite)
+        return result
+
+    async def ingest_direct_sample(
+        self,
+        voice_id: str,
+        *,
+        reference_wav: bytes,
+        ref_transcript: str,
+        consent_wav: bytes | None = None,
+    ) -> IngestResult:
+        """Validate and ingest a reference WAV directly from Studio UI without an invite token."""
+        voice = await self._voices.get_voice(voice_id)
+        norm_ref_wav, metrics = _analyze_and_normalize(
+            reference_wav,
+            min_duration_sec=MIN_DURATION_SEC,
+            max_duration_sec=MAX_DURATION_SEC,
+            enforce_snr=True,
+        )
+        norm_consent_wav: bytes | None = None
+        if consent_wav:
+            norm_consent_wav, _ = _analyze_and_normalize(
+                consent_wav,
+                min_duration_sec=MIN_CONSENT_DURATION_SEC,
+                max_duration_sec=MAX_DURATION_SEC,
+                enforce_snr=False,
+            )
+
+        stamp = utc_now().strftime("%Y%m%d%H%M%S%f")
+        ref_key = f"voices/{voice.voice_id}/ref_direct_{stamp}.wav"
+        consent_key = (
+            f"voices/{voice.voice_id}/consent_direct_{stamp}.wav"
+            if norm_consent_wav is not None
+            else None
+        )
+        return await self._persist_ingested_sample(
+            voice,
+            ref_key=ref_key,
+            norm_ref_wav=norm_ref_wav,
+            metrics=metrics,
+            ref_transcript=ref_transcript,
+            consent_key=consent_key,
+            norm_consent_wav=norm_consent_wav,
+        )
+
+    async def _persist_ingested_sample(
+        self,
+        voice: VoiceProfile,
+        *,
+        ref_key: str,
+        norm_ref_wav: bytes,
+        metrics: AudioMetrics,
+        ref_transcript: str,
+        consent_key: str | None,
+        norm_consent_wav: bytes | None,
+    ) -> IngestResult:
         await self._blobs.put_blob(ref_key, norm_ref_wav, content_type="audio/wav")
-        await self._blobs.put_blob(consent_key, norm_consent_wav, content_type="audio/wav")
+        if consent_key is not None and norm_consent_wav is not None:
+            await self._blobs.put_blob(consent_key, norm_consent_wav, content_type="audio/wav")
 
         now = utc_now()
         self._voices.assert_transition(voice.status, VoiceStatus.PREVIEW_READY)
         voice.ref_audio_key = ref_key
         voice.ref_transcript = ref_transcript.strip()
-        voice.consent_audio_key = consent_key
+        if consent_key is not None:
+            voice.consent_audio_key = consent_key
         voice.consent_verified_at = now
         voice.audio_metrics = metrics
         voice.status = VoiceStatus.PREVIEW_READY
         voice.updated_at = now
 
         updated_voice = await self._repo.update_voice(voice)
-        await self._voices.consume_invite(invite)
         preview_url = self._blobs.sign_url(ref_key, ttl_seconds=900)
         return IngestResult(
             outcome=OutcomeClass.OK,

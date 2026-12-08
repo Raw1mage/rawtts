@@ -6,6 +6,7 @@ import { InviteModal } from "@/components/InviteModal";
 import { PlaygroundDrawer } from "@/components/PlaygroundDrawer";
 import { StudioHeader } from "@/components/StudioHeader";
 import { CreateVoiceModal } from "@/components/StudioModals";
+import { DirectSampleModal } from "@/components/DirectSampleModal";
 import { VoiceTable } from "@/components/VoiceTable";
 import {
   ApiError,
@@ -65,6 +66,7 @@ export default function StudioPage() {
   const [creatingVoice, setCreatingVoice] = useState(false);
 
   const [inviteTarget, setInviteTarget] = useState<VoiceProfile | null>(null);
+  const [sampleTarget, setSampleTarget] = useState<VoiceProfile | null>(null);
   const [inviteResult, setInviteResult] = useState<InviteCreateResponse | null>(
     null,
   );
@@ -158,7 +160,8 @@ export default function StudioPage() {
       setVoices((prev) => [created, ...prev]);
       setCreateModalOpen(false);
       setNewName("");
-      notify(`已建立聲線 ${created.display_name}`);
+      setSampleTarget(created);
+      notify(`已建立聲線 ${created.display_name}，請直接錄音或上傳音檔`);
     } catch (err) {
       const msg =
         err instanceof ApiError ? `[${err.errorCode}] ${err.message}` : "建立聲線失敗";
@@ -280,6 +283,7 @@ export default function StudioPage() {
               setSelectedVoiceId(voice.voice_id);
               setDrawerOpen(true);
             }}
+            onOpenSample={(voice) => setSampleTarget(voice)}
             onGenerateInvite={(voice) => {
               setInviteTarget(voice);
               setInviteResult(null);
@@ -318,6 +322,22 @@ export default function StudioPage() {
           onChangeSpeed={setNewSpeed}
           onClose={() => setCreateModalOpen(false)}
           onSubmit={(e) => void handleCreateVoice(e)}
+        />
+      )}
+
+      {sampleTarget && (
+        <DirectSampleModal
+          voice={sampleTarget}
+          tenantId={tenantId}
+          onClose={() => setSampleTarget(null)}
+          onUploaded={(updated) => {
+            setVoices((prev) =>
+              prev.map((v) =>
+                v.voice_id === updated.voice_id ? updated : v,
+              ),
+            );
+          }}
+          onNotify={notify}
         />
       )}
 

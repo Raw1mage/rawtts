@@ -120,6 +120,34 @@ def create_voice_router(
         except RawTTSError as exc:
             return _error_response(exc)
 
+    @api.post("/voices/{voice_id}/upload", dependencies=protected_deps)
+    async def upload_voice_sample(
+        voice_id: str,
+        reference_audio: Annotated[UploadFile, File(...)],
+        ref_transcript: Annotated[str, Form(...)],
+        consent_audio: Annotated[UploadFile | None, File()] = None,
+    ) -> JSONResponse:
+        try:
+            ref_bytes = await reference_audio.read()
+            consent_bytes = await consent_audio.read() if consent_audio is not None else None
+            result = await ingest_service.ingest_direct_sample(
+                voice_id,
+                reference_wav=ref_bytes,
+                ref_transcript=ref_transcript,
+                consent_wav=consent_bytes,
+            )
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "outcome": result.outcome.value,
+                    "voice": result.voice.model_dump(mode="json"),
+                    "metrics": result.metrics.model_dump(mode="json"),
+                    "preview_url": result.preview_url,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
     @api.post("/voices/{voice_id}/invites", status_code=201, dependencies=protected_deps)
     async def create_invite(
         voice_id: str,

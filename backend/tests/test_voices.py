@@ -298,3 +298,31 @@ async def test_expired_invite_rejected(tmp_path: Path) -> None:
 
     # Confirm manifest JSON helper works on published release
     assert json.dumps({"ok": True}) == '{"ok": true}'
+
+
+@pytest.mark.asyncio
+async def test_direct_sample_ingest_without_invite(tmp_path: Path) -> None:
+    cfg = StorageConfig.from_env(
+        {
+            "RAWTTS_DATA_DIR": str(tmp_path),
+            "RAWTTS_SIGNING_SECRET": "test-direct-secret-0123456789abcd",
+        }
+    )
+    bundle = create_storage_bundle(cfg)
+    voice_svc = VoiceService(bundle.voice_repo)
+    ingest_svc = AudioIngestService(bundle.voice_repo, bundle.blob_store, voice_svc)
+
+    voice = await voice_svc.create_voice("t1", "Direct Upload Voice", [LanguageTag.ZH_TW_EN_MIX])
+    good_ref = _synth_pcm16_wav(6.5, speech_amp=0.35, noise_amp=0.001)
+
+    res = await ingest_svc.ingest_direct_sample(
+        voice.voice_id,
+        reference_wav=good_ref,
+        ref_transcript="大家好，今天是星期三。",
+    )
+    assert res.outcome == OutcomeClass.OK
+    assert res.voice.status == VoiceStatus.PREVIEW_READY
+    assert res.voice.ref_audio_key is not None
+    assert res.voice.consent_verified_at is not None
+    assert -24.5 <= res.metrics.lufs <= -21.5
+    assert "/blobs/" in res.preview_url

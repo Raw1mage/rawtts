@@ -9,6 +9,7 @@ interface VoiceTableProps {
   selectedVoiceId: string | null;
   loading: boolean;
   onSelectVoice: (voice: VoiceProfile) => void;
+  onOpenSample: (voice: VoiceProfile) => void;
   onGenerateInvite: (voice: VoiceProfile) => void;
   onPublishVoice: (voice: VoiceProfile) => void;
   onArchiveVoice: (voice: VoiceProfile) => void;
@@ -26,6 +27,7 @@ export function VoiceTable({
   selectedVoiceId,
   loading,
   onSelectVoice,
+  onOpenSample,
   onGenerateInvite,
   onPublishVoice,
   onArchiveVoice,
@@ -144,7 +146,22 @@ export function VoiceTable({
                     style={{ textAlign: "center" }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <details className="overflow-details">
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={v.status === "ARCHIVED"}
+                        onClick={() => onOpenSample(v)}
+                      >
+                        錄音 / 上傳
+                      </button>
+                      <details className="overflow-details">
                       <summary
                         className="overflow-summary"
                         aria-label={`更多操作: ${v.display_name}`}
@@ -162,6 +179,17 @@ export function VoiceTable({
                           }}
                         >
                           開啟測試面板
+                        </button>
+                        <button
+                          type="button"
+                          className="overflow-item"
+                          disabled={v.status === "ARCHIVED"}
+                          onClick={(e) => {
+                            closeMenuFromChild(e);
+                            onOpenSample(v);
+                          }}
+                        >
+                          錄音 / 上傳音檔
                         </button>
                         <button
                           type="button"
@@ -198,6 +226,7 @@ export function VoiceTable({
                         </button>
                       </div>
                     </details>
+                    </div>
                   </td>
                 </tr>
               );

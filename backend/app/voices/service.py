@@ -19,8 +19,9 @@ from app.models import (
 from app.storage.repository import VoiceRepository
 
 DEFAULT_PROMPT_SCRIPT: list[str] = [
-    "大家好，歡迎來到今天的課程，我們將一起了解語音合成的核心設計。",
-    "今天的天氣非常晴朗，適合在安靜的室內測試麥克風與錄音品質。",
+    "大家好，今天是星期三，氣溫大約二十四度，非常適合在安靜的室內測試麥克風與語音品質。",
+    "我們正在測試 RawTTS 的 Voice Cloning 系統，支援 API 串接、即時 SSE 串流，以及簡報批次輸出。",
+    "請保持自然、穩定的說話速度，不要太快也不要太慢；如果有需要，可以在句尾稍微停頓半秒鐘。",
 ]
 
 _ALLOWED_TRANSITIONS: dict[VoiceStatus, set[VoiceStatus]] = {

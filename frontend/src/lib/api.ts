@@ -256,6 +256,31 @@ export function synthesizeDeck(
   });
 }
 
+export function uploadVoiceSample(
+  voiceId: string,
+  payload: {
+    referenceAudio: Blob;
+    refTranscript: string;
+    consentAudio?: Blob;
+  },
+  tenantId?: string,
+): Promise<InviteUploadResponse> {
+  const form = new FormData();
+  form.append("reference_audio", payload.referenceAudio, "reference.wav");
+  form.append("ref_transcript", payload.refTranscript);
+  if (payload.consentAudio) {
+    form.append("consent_audio", payload.consentAudio, "consent.wav");
+  }
+  return requestJson<InviteUploadResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/upload`,
+    {
+      method: "POST",
+      tenantId,
+      formData: form,
+    },
+  );
+}
+
 export function getInvitePublic(inviteToken: string): Promise<InvitePublicInfo> {
   return requestJson<InvitePublicInfo>(
     `/api/invites/${encodeURIComponent(inviteToken)}`,
