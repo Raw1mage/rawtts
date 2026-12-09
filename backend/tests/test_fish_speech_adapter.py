@@ -239,7 +239,7 @@ async def test_synthesize_msgpack_and_pause_insertion(monkeypatch: pytest.Monkey
     assert body["text"] == "第一句"
     assert body["format"] == "wav"
     assert body["references"][0]["audio"] == ref_wav
-    assert body["references"][0]["text"] == "參考語音逐字稿"
+    assert body["references"][0]["text"] == "参考语音逐字稿"
 
     with wave.open(io.BytesIO(resp.content), "rb") as wf:
         duration = wf.getnframes() / float(wf.getframerate())
@@ -610,3 +610,131 @@ async def test_quality_params_and_health_engine_metadata(
     assert fp["repetition_penalty"] == pytest.approx(1.2)
     assert fp["chunk_length"] == 120
     assert fp["seed"] == 42
+
+
+async def test_http_worker_engine_default_and_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HttpWorkerProvider defaults to cosyvoice2 (via env) and forwards explicit engine overrides."""
+    captured: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(
+                200,
+                json={
+                    "status": "ok",
+                    "default_engine": "cosyvoice2",
+                    "available_engines": ["cosyvoice2", "fish-speech"],
+                    "loaded_engine": "cosyvoice2",
+                },
+            )
+        if request.url.path == "/warmup":
+            return httpx.Response(200, json={"status": "ready"})
+        if request.url.path == "/synthesize":
+            body = json.loads(request.content.decode("utf-8"))
+            captured.append(body)
+            sr = 44100 if body.get("engine") == "fish-speech" else 24000
+            return httpx.Response(
+                200,
+                content=_make_sine_wav(duration_sec=0.25, sample_rate=sr),
+                headers={"Content-Type": "audio/wav", "X-RawTTS-Sample-Rate": str(sr)},
+            )
+        return httpx.Response(404)
+
+    monkeypatch.setenv("RAWTTS_HTTP_WORKER_ENGINE", "cosyvoice2")
+    provider = HttpWorkerProvider(
+        "http://worker.test",
+        transport=httpx.MockTransport(handler),
+    )
+
+    health = await provider.warmup()
+    assert health.default_engine == "cosyvoice2"
+    assert health.engine == "cosyvoice2"
+    assert health.available_engines == ["cosyvoice2", "fish-speech"]
+
+    segs = [SpeechSegment(kind="text", text="測試引擎預設。")]
+    res_default = await provider.synthesize(segs)
+    res_auto = await provider.synthesize(segs, quality_params={"engine": "auto", "temperature": 0.4})
+    res_fish = await provider.synthesize(
+        segs,
+        quality_params={"engine": "fish-speech", "temperature": 0.3, "top_p": 0.65},
+    )
+
+    assert res_default.sample_rate == 24000
+    assert res_auto.sample_rate == 24000
+    assert res_fish.sample_rate == 44100
+
+    assert len(captured) == 3
+    assert captured[0]["engine"] == "cosyvoice2"
+    assert captured[1]["engine"] == "cosyvoice2"
+    assert captured[1]["temperature"] == pytest.approx(0.4)
+    assert captured[2]["engine"] == "fish-speech"
+    assert captured[2]["temperature"] == pytest.approx(0.3)
+    assert captured[2]["top_p"] == pytest.approx(0.65)
+
+
+async def test_fish_speech_adapter_tw2s_and_ref_trim_guard() -> None:
+    """Fish Speech adapter converts zh-TW->zh-CN for /v1/tts and trims >15s ref WAVs."""
+    adapter_mod = _load_adapter_module()
+    from app.synthesis.normalizer import TaiwanTextNormalizer
+
+    normalizer = TaiwanTextNormalizer()
+    norm = normalizer.normalize("歡迎使用台灣語音工作站。")
+    assert norm.segments[0].text == "歡迎使用台灣語音工作站。"
+
+    captured_tts: list[dict[str, object]] = []
+
+    def fish_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/tts":
+            captured_tts.append(json.loads(request.content.decode("utf-8")))
+            return httpx.Response(
+                200,
+                content=_make_sine_wav(duration_sec=0.3, sample_rate=44100),
+                headers={"Content-Type": "audio/wav"},
+            )
+        return httpx.Response(404)
+
+    app = adapter_mod.create_app(
+        upstream_url="http://fish.test",
+        wire_format="json",
+        max_ref_duration_sec=15.0,
+        transport=httpx.MockTransport(fish_handler),
+    )
+
+    long_ref = _make_sine_wav(duration_sec=20.0, sample_rate=16000)
+    short_ref = _make_sine_wav(duration_sec=5.0, sample_rate=16000)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://adapter.test",
+    ) as client:
+        resp_long = await client.post(
+            "/synthesize",
+            json={
+                "segments": [{"kind": "speech", "text": "歡迎使用台灣語音工作站。"}],
+                "ref_transcript": "大家好，今天天氣晴朗舒爽，非常適合在安靜的室內錄製清晰、自然的人聲基準範本。",
+                "ref_audio_b64": base64.b64encode(long_ref).decode("ascii"),
+            },
+        )
+        assert resp_long.status_code == 200
+
+        resp_short = await client.post(
+            "/synthesize",
+            json={
+                "segments": [{"kind": "speech", "text": "歡迎使用台灣語音工作站。"}],
+                "ref_transcript": "短參考語音。",
+                "ref_audio_b64": base64.b64encode(short_ref).decode("ascii"),
+            },
+        )
+        assert resp_short.status_code == 200
+
+    assert len(captured_tts) == 2
+    first = captured_tts[0]
+    assert first["text"] == "欢迎使用台湾语音工作站。"
+    assert first["references"][0]["text"] == "大家好，今天天气晴朗舒爽，非常适合在安静的室内录制清晰、自然的人声基准范本。"
+    trimmed_bytes = base64.b64decode(first["references"][0]["audio"])
+    with wave.open(io.BytesIO(trimmed_bytes), "rb") as wf:
+        assert wf.getframerate() == 16000
+        assert wf.getnframes() / wf.getframerate() == pytest.approx(15.0, abs=1e-3)
+
+    second = captured_tts[1]
+    assert base64.b64decode(second["references"][0]["audio"]) == short_ref

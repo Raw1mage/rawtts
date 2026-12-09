@@ -196,6 +196,7 @@ class HttpWorkerProvider:
         base_url: str | None = None,
         *,
         timeout_sec: float | None = None,
+        default_engine: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         env_url = os.environ.get("RAWTTS_HTTP_WORKER_URL") or os.environ.get(
@@ -207,6 +208,14 @@ class HttpWorkerProvider:
         else:
             raw_timeout = os.environ.get("RAWTTS_HTTP_WORKER_TIMEOUT_SEC", "120.0").strip()
             self._timeout_sec = float(raw_timeout) if raw_timeout else 120.0
+        raw_engine = (
+            default_engine
+            if default_engine is not None
+            else os.environ.get("RAWTTS_HTTP_WORKER_ENGINE", "cosyvoice2")
+        ).strip()
+        self._default_engine = (
+            raw_engine if raw_engine and raw_engine.lower() != "auto" else "cosyvoice2"
+        )
         self._transport = transport
 
     @property
@@ -256,9 +265,13 @@ class HttpWorkerProvider:
             ) from exc
 
         raw_default_engine = health_data.get("default_engine")
-        default_engine = raw_default_engine if isinstance(raw_default_engine, str) else None
-        raw_engine = health_data.get("engine")
-        engine = raw_engine if isinstance(raw_engine, str) else None
+        default_engine = (
+            raw_default_engine
+            if isinstance(raw_default_engine, str) and raw_default_engine.strip()
+            else self._default_engine
+        )
+        raw_engine = health_data.get("engine") or health_data.get("loaded_engine")
+        engine = raw_engine if isinstance(raw_engine, str) and raw_engine.strip() else None
         raw_available = health_data.get("available_engines")
         available_engines = (
             [str(item) for item in raw_available if isinstance(item, str)]
@@ -284,6 +297,12 @@ class HttpWorkerProvider:
         quality_params: dict[str, Any] | None = None,
     ) -> SynthesisAudioResult:
         url = self._require_url()
+        req_engine = quality_params.get("engine") if quality_params else None
+        if isinstance(req_engine, str) and req_engine.strip() and req_engine.strip().lower() != "auto":
+            resolved_engine = req_engine.strip()
+        else:
+            resolved_engine = self._default_engine
+
         payload: dict[str, Any] = {
             "segments": [
                 {
@@ -298,9 +317,12 @@ class HttpWorkerProvider:
             "ref_audio_b64": (
                 base64.b64encode(ref_audio_bytes).decode("ascii") if ref_audio_bytes else None
             ),
+            "engine": resolved_engine,
         }
         if quality_params:
             for key in _QUALITY_PARAM_KEYS:
+                if key == "engine":
+                    continue
                 val = quality_params.get(key)
                 if val is not None:
                     payload[key] = val

@@ -19,7 +19,40 @@ try:
 except ImportError:  # pragma: no cover - installed in adapter Docker image
     msgpack = None  # type: ignore[assignment]
 
+try:
+    from opencc import OpenCC  # type: ignore[import-not-found]
+
+    _OPENCC_TW2S: OpenCC | None = OpenCC("tw2s")
+except ImportError:  # pragma: no cover - installed in adapter Docker image
+    _OPENCC_TW2S = None
+
 DEFAULT_SAMPLE_RATE = 44100
+DEFAULT_MAX_REF_DURATION_SEC = 15.0
+
+# Deterministic fallback table when opencc is unavailable in lightweight test venvs.
+_TRAD_TO_SIMP_PAIRS: tuple[tuple[str, str], ...] = (
+    ("歡", "欢"), ("灣", "湾"), ("語", "语"), ("們", "们"), ("專", "专"),
+    ("簡", "简"), ("報", "报"), ("與", "与"), ("讀", "读"), ("氣", "气"),
+    ("適", "适"), ("靜", "静"), ("錄", "录"), ("製", "制"), ("準", "准"),
+    ("範", "范"), ("測", "测"), ("質", "质"), ("參", "参"), ("遞", "递"),
+    ("體", "体"), ("對", "对"), ("開", "开"), ("關", "关"), ("發", "发"),
+    ("聲", "声"), ("聽", "听"), ("點", "点"), ("號", "号"), ("時", "时"),
+    ("幾", "几"), ("鐘", "钟"), ("萬", "万"), ("億", "亿"), ("這", "这"),
+    ("為", "为"), ("說", "说"), ("會", "会"), ("學", "学"), ("國", "国"),
+    ("來", "来"), ("過", "过"), ("進", "进"), ("還", "还"), ("後", "后"),
+    ("裡", "里"), ("內", "内"), ("個", "个"), ("樣", "样"), ("見", "见"), ("現", "现"),
+    ("問", "问"), ("題", "题"), ("動", "动"), ("機", "机"), ("系", "系"),
+    ("統", "统"), ("經", "经"), ("網", "网"), ("連", "连"), ("線", "线"),
+    ("數", "数"), ("據", "据"), ("庫", "库"), ("資", "资"), ("圖", "图"),
+    ("檔", "档"), ("頁", "页"), ("請", "请"), ("寫", "写"), ("編", "编"),
+    ("輯", "辑"), ("刪", "删"), ("檢", "检"), ("設", "设"), ("儲", "储"),
+    ("傳", "传"), ("臺", "台"), ("書", "书"), ("畫", "画"), ("電", "电"),
+    ("腦", "脑"), ("應", "应"), ("無", "无"), ("業", "业"), ("實", "实"),
+    ("際", "际"), ("總", "总"), ("結", "结"), ("構", "构"), ("調", "调"),
+    ("試", "试"), ("確", "确"), ("認", "认"), ("證", "证"), ("選", "选"),
+    ("擇", "择"), ("條", "条"), ("件", "件"), ("優", "优"), ("化", "化"),
+)
+_TRAD_TO_SIMP_MAP = str.maketrans(dict(_TRAD_TO_SIMP_PAIRS))
 
 
 class SegmentIn(BaseModel):
@@ -43,6 +76,44 @@ class SynthesizeRequest(BaseModel):
     repetition_penalty: float | None = Field(default=None, ge=1.0, le=2.0)
     chunk_length: int | None = Field(default=None, ge=50, le=500)
     seed: int | None = Field(default=None, ge=0, le=2147483647)
+
+
+def _to_simplified_zh(text: str) -> str:
+    """Convert Traditional Chinese to Simplified Chinese before Fish Speech /v1/tts."""
+    if not text:
+        return text
+    if _OPENCC_TW2S is not None:
+        return str(_OPENCC_TW2S.convert(text))
+    return text.translate(_TRAD_TO_SIMP_MAP)
+
+
+def _trim_ref_audio_wav(ref_bytes: bytes, max_duration_sec: float) -> tuple[bytes, bool]:
+    """Trim PCM WAV reference audio to <= max_duration_sec; return (wav_bytes, was_trimmed)."""
+    if max_duration_sec <= 0:
+        return ref_bytes, False
+    try:
+        with wave.open(io.BytesIO(ref_bytes), "rb") as wf:
+            channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            sample_rate = wf.getframerate()
+            comptype = wf.getcomptype()
+            nframes = wf.getnframes()
+            if comptype != "NONE" or sample_rate <= 0 or nframes <= 0:
+                return ref_bytes, False
+            if (nframes / float(sample_rate)) <= max_duration_sec:
+                return ref_bytes, False
+            max_frames = max(1, int(round(max_duration_sec * sample_rate)))
+            trimmed_frames = wf.readframes(max_frames)
+    except (wave.Error, EOFError):
+        return ref_bytes, False
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out_wf:
+        out_wf.setnchannels(channels)
+        out_wf.setsampwidth(sampwidth)
+        out_wf.setframerate(sample_rate)
+        out_wf.writeframes(trimmed_frames)
+    return buf.getvalue(), True
 
 
 def _decode_ref_audio(ref_audio_b64: str | None) -> bytes | None:
@@ -125,10 +196,15 @@ def _build_tts_request(
     references: list[dict[str, object]] = []
     if ref_audio_bytes is not None:
         audio_val: object = ref_audio_bytes if wire_format == "msgpack" else ref_audio_b64
-        references.append({"audio": audio_val, "text": ref_transcript or ""})
+        references.append(
+            {
+                "audio": audio_val,
+                "text": _to_simplified_zh(ref_transcript) if ref_transcript else "",
+            }
+        )
 
     payload: dict[str, object] = {
-        "text": text,
+        "text": _to_simplified_zh(text),
         "format": "wav",
         "streaming": False,
         "normalize": True,
@@ -164,6 +240,7 @@ def create_app(
     upstream_url: str | None = None,
     wire_format: str | None = None,
     timeout_sec: float | None = None,
+    max_ref_duration_sec: float | None = None,
     warmup_text: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
@@ -182,6 +259,16 @@ def create_app(
         timeout_sec
         if timeout_sec is not None
         else float(os.environ.get("FISH_SPEECH_TIMEOUT_SEC", "120"))
+    )
+    resolved_max_ref_sec = (
+        max_ref_duration_sec
+        if max_ref_duration_sec is not None
+        else float(
+            os.environ.get(
+                "FISH_SPEECH_MAX_REF_DURATION_SEC",
+                str(DEFAULT_MAX_REF_DURATION_SEC),
+            )
+        )
     )
     resolved_warmup_text = (
         warmup_text if warmup_text is not None else os.environ.get("WARMUP_SYNTH_TEXT", "")
@@ -284,6 +371,10 @@ def create_app(
 
         ref_bytes = _decode_ref_audio(req.ref_audio_b64)
         ref_b64_clean = req.ref_audio_b64 if ref_bytes is not None else None
+        if ref_bytes is not None:
+            ref_bytes, was_trimmed = _trim_ref_audio_wav(ref_bytes, resolved_max_ref_sec)
+            if was_trimmed:
+                ref_b64_clean = base64.b64encode(ref_bytes).decode("ascii")
 
         chunks: list[np.ndarray] = []
         pending_pauses_ms: list[int] = []
