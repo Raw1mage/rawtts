@@ -4,11 +4,15 @@ import type {
   InvitePublicInfo,
   InviteUploadResponse,
   LanguageTag,
+  PromptSetResponse,
   ProviderName,
   PublishVoiceResponse,
   SynthesisDeckResponse,
   SynthesisSingleResponse,
+  UploadPromptSampleResponse,
   VoiceProfile,
+  VoiceSampleListResponse,
+  VoiceSampleRecord,
   VoiceStatus,
 } from "./types";
 
@@ -288,6 +292,7 @@ export interface SynthesizeSingleRequest extends SynthesizeQualityParams {
   provider?: ProviderName;
   dict_overrides?: Record<string, string>;
   preview?: boolean;
+  sample_id?: string;
 }
 
 export interface SynthesizeDeckRequest extends SynthesizeQualityParams {
@@ -296,6 +301,7 @@ export interface SynthesizeDeckRequest extends SynthesizeQualityParams {
   speed?: number;
   provider?: ProviderName;
   dict_overrides?: Record<string, string>;
+  sample_id?: string;
 }
 
 export function synthesizeSingle(
@@ -312,6 +318,7 @@ export function synthesizeSingle(
       speed: payload.speed,
       provider: payload.provider,
       dict_overrides: payload.dict_overrides,
+      ...(payload.sample_id ? { sample_id: payload.sample_id } : {}),
       ...(payload.engine ? { engine: payload.engine } : {}),
       ...(payload.temperature !== undefined ? { temperature: payload.temperature } : {}),
       ...(payload.top_p !== undefined ? { top_p: payload.top_p } : {}),
@@ -389,4 +396,81 @@ export function uploadInviteAudio(
       formData: form,
     },
   );
+}
+
+export function fetchPromptSets(): Promise<PromptSetResponse> {
+  return requestJson<PromptSetResponse>("/api/voices/prompt-sets");
+}
+
+export function fetchVoiceSamples(
+  tenantId: string,
+  voiceId: string,
+): Promise<VoiceSampleListResponse> {
+  return requestJson<VoiceSampleListResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/samples`,
+    { tenantId },
+  );
+}
+
+export function uploadPromptSample(
+  tenantId: string,
+  voiceId: string,
+  payload: {
+    referenceAudio: Blob;
+    promptId: string;
+    transcript: string;
+    styleTag: string;
+    title: string;
+    setPrimary?: boolean;
+  },
+): Promise<UploadPromptSampleResponse> {
+  const form = new FormData();
+  form.append("reference_audio", payload.referenceAudio, `${payload.promptId}.wav`);
+  form.append("prompt_id", payload.promptId);
+  form.append("transcript", payload.transcript);
+  form.append("style_tag", payload.styleTag);
+  form.append("title", payload.title);
+  if (payload.setPrimary !== undefined) {
+    form.append("set_primary", payload.setPrimary ? "true" : "false");
+  }
+  return requestJson<UploadPromptSampleResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/samples`,
+    {
+      method: "POST",
+      tenantId,
+      formData: form,
+    },
+  );
+}
+
+export function setPrimaryVoiceSample(
+  tenantId: string,
+  voiceId: string,
+  sampleId: string,
+): Promise<{ sample: VoiceSampleRecord; voice: VoiceProfile }> {
+  return requestJson<{ sample: VoiceSampleRecord; voice: VoiceProfile }>(
+    `/api/voices/${encodeURIComponent(voiceId)}/samples/${encodeURIComponent(sampleId)}/primary`,
+    {
+      method: "POST",
+      tenantId,
+    },
+  );
+}
+
+export function deleteVoiceSample(
+  tenantId: string,
+  voiceId: string,
+  sampleId: string,
+): Promise<{ deleted: boolean; sample_id: string; remaining_count: number }> {
+  return requestJson<{ deleted: boolean; sample_id: string; remaining_count: number }>(
+    `/api/voices/${encodeURIComponent(voiceId)}/samples/${encodeURIComponent(sampleId)}`,
+    {
+      method: "DELETE",
+      tenantId,
+    },
+  );
+}
+
+export function getCorpusManifestUrl(voiceId: string): string {
+  return resolveBlobUrl(`/api/voices/${encodeURIComponent(voiceId)}/corpus-manifest`);
 }

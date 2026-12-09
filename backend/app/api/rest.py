@@ -28,6 +28,7 @@ api_router = APIRouter()
 class SynthesizeBody(BaseModel):
     voice_id: str = Field(min_length=1)
     text: str = Field(min_length=1, max_length=20000)
+    sample_id: str | None = Field(default=None, max_length=64)
     speed: float | None = Field(default=None, ge=0.5, le=2.0)
     provider: ProviderName | None = None
     dict_overrides: dict[str, str] | None = None
@@ -48,6 +49,7 @@ class DeckSlideBody(BaseModel):
 class SynthesizeDeckBody(BaseModel):
     voice_id: str = Field(min_length=1)
     slides: list[DeckSlideBody] = Field(min_length=1, max_length=200)
+    sample_id: str | None = Field(default=None, max_length=64)
     speed: float | None = Field(default=None, ge=0.5, le=2.0)
     provider: ProviderName | None = None
     dict_overrides: dict[str, str] | None = None
@@ -286,7 +288,7 @@ class BearerAuthMiddleware:
 
 def _single_result_payload(result: Any) -> dict[str, Any]:
     job = result.job
-    return {
+    payload: dict[str, Any] = {
         "job_id": job.job_id,
         "status": job.status.value,
         "outcome": result.outcome.value,
@@ -297,12 +299,15 @@ def _single_result_payload(result: Any) -> dict[str, Any]:
         "sample_rate": result.sample_rate,
         "sha256": result.sha256,
     }
+    if getattr(result, "sample_id", None):
+        payload["sample_id"] = result.sample_id
+    return payload
 
 
 def _deck_result_payload(result: Any) -> dict[str, Any]:
     job = result.job
     total_duration = round(sum(item.duration_sec for item in job.items), 3)
-    return {
+    payload: dict[str, Any] = {
         "job_id": job.job_id,
         "status": job.status.value,
         "outcome": result.outcome.value,
@@ -313,6 +318,9 @@ def _deck_result_payload(result: Any) -> dict[str, Any]:
         "slide_count": len(job.items),
         "items": [item.model_dump(mode="json") for item in job.items],
     }
+    if getattr(result, "sample_id", None):
+        payload["sample_id"] = result.sample_id
+    return payload
 
 
 def _parse_single_byte_range(range_header: str, total: int) -> tuple[int, int] | None:
@@ -390,6 +398,7 @@ def create_rest_router(
                 body.voice_id,
                 tenant_id,
                 body.text,
+                sample_id=body.sample_id,
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,
@@ -417,6 +426,7 @@ def create_rest_router(
                 body.voice_id,
                 tenant_id,
                 body.text,
+                sample_id=body.sample_id,
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,
@@ -448,6 +458,7 @@ def create_rest_router(
                 body.voice_id,
                 tenant_id,
                 slides,
+                sample_id=body.sample_id,
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,

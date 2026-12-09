@@ -24,6 +24,7 @@ from app.models import (
     SynthesisJob,
     SynthesisJobItem,
     VoiceProfile,
+    VoiceSample,
     VoiceStatus,
 )
 
@@ -85,6 +86,28 @@ CREATE TABLE IF NOT EXISTS synthesis_jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_tenant_created ON synthesis_jobs(tenant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS voice_samples (
+    sample_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    voice_id TEXT NOT NULL REFERENCES voices(voice_id) ON DELETE CASCADE,
+    prompt_id TEXT NOT NULL,
+    style_tag TEXT NOT NULL,
+    title TEXT NOT NULL,
+    transcript TEXT NOT NULL,
+    audio_key TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    duration_sec REAL NOT NULL,
+    sample_rate INTEGER NOT NULL,
+    snr_db REAL NOT NULL,
+    lufs REAL NOT NULL,
+    peak_dbfs REAL NOT NULL,
+    is_primary INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_voice_samples_tenant_voice ON voice_samples(tenant_id, voice_id);
+CREATE INDEX IF NOT EXISTS idx_voice_samples_voice_prompt ON voice_samples(voice_id, prompt_id);
 """
 
 
@@ -113,6 +136,22 @@ class VoiceRepository(Protocol):
     async def get_invite_by_token_hash(self, token_sha256: str) -> RecordingInvite | None: ...
 
     async def update_invite(self, invite: RecordingInvite) -> RecordingInvite: ...
+
+    async def list_samples(self, tenant_id: str, voice_id: str) -> list[VoiceSample]: ...
+
+    async def get_sample(
+        self, tenant_id: str, voice_id: str, sample_id: str
+    ) -> VoiceSample | None: ...
+
+    async def upsert_prompt_sample(self, sample: VoiceSample) -> VoiceSample: ...
+
+    async def set_primary_sample(
+        self, tenant_id: str, voice_id: str, sample_id: str
+    ) -> VoiceSample: ...
+
+    async def delete_sample(
+        self, tenant_id: str, voice_id: str, sample_id: str
+    ) -> VoiceSample: ...
 
 
 @runtime_checkable
@@ -218,6 +257,27 @@ def _row_to_invite(row: aiosqlite.Row) -> RecordingInvite:
         expires_at=datetime.fromisoformat(row["expires_at"]),
         used_at=_iso_to_dt(row["used_at"]),
         status=InviteStatus(row["status"]),
+    )
+
+
+def _row_to_sample(row: aiosqlite.Row) -> VoiceSample:
+    return VoiceSample(
+        sample_id=row["sample_id"],
+        tenant_id=row["tenant_id"],
+        voice_id=row["voice_id"],
+        prompt_id=row["prompt_id"],
+        style_tag=row["style_tag"],
+        title=row["title"],
+        transcript=row["transcript"],
+        audio_key=row["audio_key"],
+        sha256=row["sha256"],
+        duration_sec=float(row["duration_sec"]),
+        sample_rate=int(row["sample_rate"]),
+        snr_db=float(row["snr_db"]),
+        lufs=float(row["lufs"]),
+        peak_dbfs=float(row["peak_dbfs"]),
+        is_primary=bool(row["is_primary"]),
+        created_at=datetime.fromisoformat(row["created_at"]),
     )
 
 
@@ -478,6 +538,136 @@ class SQLiteVoiceRepository:
                     f"Invite not found for update: {invite.invite_id}",
                 )
         return invite
+
+    async def list_samples(self, tenant_id: str, voice_id: str) -> list[VoiceSample]:
+        """List all recorded VoiceSample rows for a voice."""
+        await self._db.ensure_schema()
+        async with self._db.connect() as conn:
+            cursor = await conn.execute(
+                """
+                SELECT * FROM voice_samples
+                WHERE tenant_id = ? AND voice_id = ?
+                ORDER BY is_primary DESC, prompt_id ASC, created_at ASC
+                """,
+                (tenant_id, voice_id),
+            )
+            rows = await cursor.fetchall()
+        return [_row_to_sample(row) for row in rows]
+
+    async def get_sample(
+        self, tenant_id: str, voice_id: str, sample_id: str
+    ) -> VoiceSample | None:
+        """Fetch a single VoiceSample by ID scoped to tenant and voice."""
+        await self._db.ensure_schema()
+        async with self._db.connect() as conn:
+            cursor = await conn.execute(
+                """
+                SELECT * FROM voice_samples
+                WHERE tenant_id = ? AND voice_id = ? AND sample_id = ?
+                """,
+                (tenant_id, voice_id, sample_id),
+            )
+            row = await cursor.fetchone()
+        return _row_to_sample(row) if row is not None else None
+
+    async def upsert_prompt_sample(self, sample: VoiceSample) -> VoiceSample:
+        """Insert a VoiceSample, replacing any existing row for non-custom prompt_id."""
+        await self._db.ensure_schema()
+        async with self._db.connect() as conn:
+            if sample.prompt_id != "custom":
+                await conn.execute(
+                    """
+                    DELETE FROM voice_samples
+                    WHERE tenant_id = ? AND voice_id = ? AND prompt_id = ?
+                    """,
+                    (sample.tenant_id, sample.voice_id, sample.prompt_id),
+                )
+            if sample.is_primary:
+                await conn.execute(
+                    """
+                    UPDATE voice_samples
+                    SET is_primary = 0
+                    WHERE tenant_id = ? AND voice_id = ?
+                    """,
+                    (sample.tenant_id, sample.voice_id),
+                )
+            await conn.execute(
+                """
+                INSERT INTO voice_samples (
+                    sample_id, tenant_id, voice_id, prompt_id, style_tag, title,
+                    transcript, audio_key, sha256, duration_sec, sample_rate,
+                    snr_db, lufs, peak_dbfs, is_primary, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sample.sample_id,
+                    sample.tenant_id,
+                    sample.voice_id,
+                    sample.prompt_id,
+                    sample.style_tag,
+                    sample.title,
+                    sample.transcript,
+                    sample.audio_key,
+                    sample.sha256,
+                    sample.duration_sec,
+                    sample.sample_rate,
+                    sample.snr_db,
+                    sample.lufs,
+                    sample.peak_dbfs,
+                    1 if sample.is_primary else 0,
+                    sample.created_at.isoformat(),
+                ),
+            )
+            await conn.commit()
+        return sample
+
+    async def set_primary_sample(
+        self, tenant_id: str, voice_id: str, sample_id: str
+    ) -> VoiceSample:
+        """Promote the specified sample to primary for its voice."""
+        existing = await self.get_sample(tenant_id, voice_id, sample_id)
+        if existing is None:
+            raise RawTTSError(
+                ErrorCode.VOICE_NOT_FOUND,
+                f"Voice sample not found: {sample_id}",
+            )
+        await self._db.ensure_schema()
+        async with self._db.connect() as conn:
+            await conn.execute(
+                "UPDATE voice_samples SET is_primary = 0 WHERE tenant_id = ? AND voice_id = ?",
+                (tenant_id, voice_id),
+            )
+            await conn.execute(
+                """
+                UPDATE voice_samples SET is_primary = 1
+                WHERE tenant_id = ? AND voice_id = ? AND sample_id = ?
+                """,
+                (tenant_id, voice_id, sample_id),
+            )
+            await conn.commit()
+        return existing.model_copy(update={"is_primary": True})
+
+    async def delete_sample(
+        self, tenant_id: str, voice_id: str, sample_id: str
+    ) -> VoiceSample:
+        """Delete a VoiceSample and return the deleted record."""
+        existing = await self.get_sample(tenant_id, voice_id, sample_id)
+        if existing is None:
+            raise RawTTSError(
+                ErrorCode.VOICE_NOT_FOUND,
+                f"Voice sample not found: {sample_id}",
+            )
+        await self._db.ensure_schema()
+        async with self._db.connect() as conn:
+            await conn.execute(
+                """
+                DELETE FROM voice_samples
+                WHERE tenant_id = ? AND voice_id = ? AND sample_id = ?
+                """,
+                (tenant_id, voice_id, sample_id),
+            )
+            await conn.commit()
+        return existing
 
 
 class SQLiteJobRepository:

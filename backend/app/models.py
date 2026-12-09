@@ -104,6 +104,27 @@ class VoiceProfile(BaseModel):
     updated_at: datetime = Field(default_factory=utc_now)
 
 
+class VoiceSample(BaseModel):
+    """Individual recorded prompt/style reference sample for a voice."""
+
+    sample_id: str = Field(min_length=1)
+    tenant_id: str = Field(min_length=1)
+    voice_id: str = Field(pattern=r"^voice_[a-z0-9_-]{3,48}$")
+    prompt_id: str = Field(min_length=1, max_length=64)
+    style_tag: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=120)
+    transcript: str = Field(min_length=1, max_length=4000)
+    audio_key: str = Field(min_length=1)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    duration_sec: float = Field(ge=0.0)
+    sample_rate: int = Field(ge=8000)
+    snr_db: float
+    lufs: float
+    peak_dbfs: float
+    is_primary: bool = False
+    created_at: datetime = Field(default_factory=utc_now)
+
+
 class RecordingInvite(BaseModel):
     """Time-limited no-login recording invite record."""
 

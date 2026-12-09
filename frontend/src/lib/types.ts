@@ -155,3 +155,52 @@ export interface ApiErrorPayload {
   message?: string;
   detail?: string;
 }
+
+export interface PromptSetItem {
+  prompt_id: string;
+  order: number;
+  title: string;
+  style_tag: string;
+  style_label: string;
+  phonetic_focus: string;
+  target_duration_sec: [number, number];
+  script: string;
+}
+
+export interface PromptSetResponse {
+  version: string;
+  prompts: PromptSetItem[];
+}
+
+export interface VoiceSampleRecord {
+  sample_id: string;
+  voice_id: string;
+  prompt_id: string;
+  style_tag: string;
+  title: string;
+  transcript: string;
+  audio_url: string;
+  duration_sec: number;
+  sample_rate: number;
+  snr_db: number;
+  lufs: number;
+  peak_dbfs: number;
+  is_primary: boolean;
+  created_at: string;
+}
+
+export interface VoiceSampleListResponse {
+  voice_id: string;
+  prompt_set_version: string;
+  total_prompts: number;
+  completed_prompts: number;
+  total_duration_sec: number;
+  samples: VoiceSampleRecord[];
+}
+
+export interface UploadPromptSampleResponse {
+  sample: VoiceSampleRecord;
+  voice: VoiceProfile;
+  completed_prompts: number;
+  total_prompts: number;
+}

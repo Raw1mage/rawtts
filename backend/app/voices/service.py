@@ -9,10 +9,12 @@ from datetime import timedelta
 
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import (
+    AudioMetrics,
+    InviteStatus,
     LanguageTag,
     RecordingInvite,
-    InviteStatus,
     VoiceProfile,
+    VoiceSample,
     VoiceStatus,
     utc_now,
 )
@@ -269,3 +271,44 @@ class VoiceService:
         """Explicitly revoke an invite."""
         invite.status = InviteStatus.REVOKED
         return await self._repo.update_invite(invite)
+
+    async def list_samples(self, voice_id: str, tenant_id: str) -> list[VoiceSample]:
+        """List all recorded VoiceSample rows for an existing voice."""
+        await self.get_voice(voice_id, tenant_id=tenant_id)
+        return await self._repo.list_samples(tenant_id, voice_id)
+
+    async def set_primary_sample(
+        self, voice_id: str, tenant_id: str, sample_id: str
+    ) -> tuple[VoiceSample, VoiceProfile]:
+        """Promote a sample to primary and sync voice reference fields."""
+        voice = await self.get_voice(voice_id, tenant_id=tenant_id)
+        sample = await self._repo.set_primary_sample(tenant_id, voice_id, sample_id)
+        if voice.status.value in ("DRAFT", "PENDING_CONSENT"):
+            voice.status = VoiceStatus.PREVIEW_READY
+        voice.ref_audio_key = sample.audio_key
+        voice.ref_transcript = sample.transcript
+        voice.audio_metrics = AudioMetrics(
+            duration_sec=sample.duration_sec,
+            sample_rate=sample.sample_rate,
+            snr_db=sample.snr_db,
+            lufs=sample.lufs,
+            peak_dbfs=sample.peak_dbfs,
+        )
+        voice.updated_at = utc_now()
+        updated_voice = await self._repo.update_voice(voice)
+        return sample, updated_voice
+
+    async def delete_sample(
+        self, voice_id: str, tenant_id: str, sample_id: str
+    ) -> int:
+        """Delete a sample; if it was primary and others remain, auto-promote fallback."""
+        await self.get_voice(voice_id, tenant_id=tenant_id)
+        deleted = await self._repo.delete_sample(tenant_id, voice_id, sample_id)
+        remaining = await self._repo.list_samples(tenant_id, voice_id)
+        if deleted.is_primary and remaining:
+            fallback = next(
+                (s for s in remaining if s.prompt_id == "p01_neutral"),
+                min(remaining, key=lambda s: s.created_at),
+            )
+            await self.set_primary_sample(voice_id, tenant_id, fallback.sample_id)
+        return len(remaining)

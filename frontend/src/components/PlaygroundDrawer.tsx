@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ApiError,
+  fetchVoiceSamples,
   resolveBlobUrl,
   synthesizeDeck,
   synthesizeSingle,
@@ -15,9 +16,14 @@ import type {
   SynthesisDeckResponse,
   SynthesisSingleResponse,
   VoiceProfile,
+  VoiceSampleRecord,
 } from "@/lib/types";
-import { DEFAULT_TRAINING_SCRIPT_TEXT } from "./DirectSampleModal";
 import { IconClose, IconPlus } from "./Icons";
+import { PlaygroundDeckTab, type SlideRow } from "./PlaygroundDeckTab";
+import {
+  PlaygroundQualityPanels,
+  type QualityPreset,
+} from "./PlaygroundQualityPanels";
 
 interface PlaygroundDrawerProps {
   voice: VoiceProfile | null;
@@ -39,11 +45,6 @@ interface DictRow {
   reading: string;
 }
 
-interface SlideRow {
-  slide_id: string;
-  text: string;
-}
-
 const PROVIDERS: ProviderName[] = [
   "mock",
   "http-worker",
@@ -57,42 +58,6 @@ const PROVIDER_LABELS: Record<ProviderName, string> = {
   "dginfra-batch": "dginfra-batch（ModaOne 批次 GPU）",
   "vgpumcp-slot": "vgpumcp-slot（Colab GPU 槽位）",
 };
-
-interface QualityPreset {
-  id: "accurate" | "balanced" | "lively";
-  label: string;
-  temperature: number;
-  topP: number;
-  repetitionPenalty: number;
-  chunkLength: number;
-}
-
-const QUALITY_PRESETS: QualityPreset[] = [
-  {
-    id: "accurate",
-    label: "精準唸稿（推薦）",
-    temperature: 0.3,
-    topP: 0.6,
-    repetitionPenalty: 1.15,
-    chunkLength: 150,
-  },
-  {
-    id: "balanced",
-    label: "平衡自然",
-    temperature: 0.5,
-    topP: 0.7,
-    repetitionPenalty: 1.15,
-    chunkLength: 200,
-  },
-  {
-    id: "lively",
-    label: "活潑語氣",
-    temperature: 0.7,
-    topP: 0.8,
-    repetitionPenalty: 1.1,
-    chunkLength: 200,
-  },
-];
 
 export function PlaygroundDrawer({
   voice,
@@ -120,6 +85,9 @@ export function PlaygroundDrawer({
   const [seedText, setSeedText] = useState("");
   const [refTranscriptDraft, setRefTranscriptDraft] = useState("");
   const [savingTranscript, setSavingTranscript] = useState(false);
+  const [samples, setSamples] = useState<VoiceSampleRecord[]>([]);
+  const [totalPrompts, setTotalPrompts] = useState(0);
+  const [selectedSampleId, setSelectedSampleId] = useState("");
   const [text, setText] = useState(
     "歡迎使用 RawTTS 台灣語音工作站。[0.5s] 我們支援專案簡報與中英混讀合成。",
   );
@@ -157,6 +125,9 @@ export function PlaygroundDrawer({
     setProviderOverridden(false);
     setProvider(defaultProviderRef.current);
     setEngine("");
+    setSelectedSampleId("");
+    setSamples([]);
+    setTotalPrompts(0);
     setRefTranscriptDraft(voice.ref_transcript ?? "");
     const entries = Object.entries(voice.pronunciation_dict || {}).map(
       ([term, reading]) => ({ term, reading }),
@@ -172,6 +143,29 @@ export function PlaygroundDrawer({
       setProvider(defaultProvider);
     }
   }, [defaultProvider, providerOverridden]);
+
+  const activeVoiceId = voice?.voice_id ?? "";
+  const activeVoiceUpdatedAt = voice?.updated_at ?? "";
+
+  useEffect(() => {
+    if (!activeVoiceId) return;
+    let cancelled = false;
+    fetchVoiceSamples(tenantId, activeVoiceId)
+      .then((res) => {
+        if (cancelled) return;
+        setSamples(res.samples);
+        setTotalPrompts(res.total_prompts);
+        setSelectedSampleId((prev) =>
+          prev && !res.samples.some((s) => s.sample_id === prev) ? "" : prev,
+        );
+      })
+      .catch(() => {
+        // Non-blocking: keep existing sample list if fetch fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, activeVoiceId, activeVoiceUpdatedAt]);
 
   if (!voice) return null;
 
@@ -259,6 +253,7 @@ export function PlaygroundDrawer({
         provider,
         dict_overrides: buildDictMap(),
         preview: previewMode,
+        ...(selectedSampleId ? { sample_id: selectedSampleId } : {}),
         ...buildQualityPayload(),
       });
       setSingleResult(res);
@@ -288,6 +283,7 @@ export function PlaygroundDrawer({
         speed,
         provider,
         dict_overrides: buildDictMap(),
+        ...(selectedSampleId ? { sample_id: selectedSampleId } : {}),
         ...buildQualityPayload(),
       });
       setDeckResult(res);
@@ -423,173 +419,46 @@ export function PlaygroundDrawer({
           </label>
         )}
 
-        <details
-          style={{
-            border: "1px solid var(--border)",
-            background: "var(--surface-2)",
-            padding: "8px 10px",
-          }}
-          open={
-            refTranscriptDraft.trim() === DEFAULT_TRAINING_SCRIPT_TEXT ||
-            (voice.audio_metrics?.duration_sec ?? 0) > 20
-          }
-        >
-          <summary
-            style={{
-              cursor: "pointer",
-              fontSize: 12,
-              fontWeight: 600,
-              userSelect: "none",
-            }}
-          >
-            參考音與逐字稿
-            {voice.audio_metrics
-              ? `（${voice.audio_metrics.duration_sec.toFixed(1)}s · SNR ${voice.audio_metrics.snr_db.toFixed(1)} dB）`
-              : "（尚未錄音）"}
-          </summary>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-            {(refTranscriptDraft.trim() === DEFAULT_TRAINING_SCRIPT_TEXT ||
-              (voice.audio_metrics?.duration_sec ?? 0) > 20) && (
-              <div style={{ fontSize: 12, color: "var(--warn)", lineHeight: 1.5 }}>
-                若您的錄音內容並非這段範本文字，不吻合的逐字稿會導致模型嚴重漏字／唸錯，請改為實際逐字稿或清空。
-              </div>
-            )}
-            <textarea
-              rows={3}
-              className="textarea-ctrl"
-              placeholder="輸入與參考音完全一致的逐字稿（若不確定可留空）"
-              value={refTranscriptDraft}
-              onChange={(e) => setRefTranscriptDraft(e.target.value)}
-            />
-            <div style={{ display: "flex", gap: 8 }}>
-              <button
-                type="button"
-                className="action-btn action-btn-primary"
-                style={{ flex: 1, height: 32, fontSize: 12 }}
-                disabled={savingTranscript}
-                onClick={() => void handleSaveRefTranscript(refTranscriptDraft)}
-              >
-                {savingTranscript ? "儲存中..." : "儲存逐字稿"}
-              </button>
-              <button
-                type="button"
-                className="action-btn"
-                style={{ height: 32, fontSize: 12 }}
-                disabled={savingTranscript}
-                onClick={() => void handleSaveRefTranscript("")}
-              >
-                清空逐字稿
-              </button>
-            </div>
-          </div>
-        </details>
-
-        <details
-          style={{
-            border: "1px solid var(--border)",
-            background: "var(--surface-2)",
-            padding: "8px 10px",
-          }}
-        >
-          <summary
-            style={{
-              cursor: "pointer",
-              fontSize: 12,
-              fontWeight: 600,
-              userSelect: "none",
-            }}
-          >
-            品質與穩定度參數（T={temperature.toFixed(2)} · top_p={topP.toFixed(2)}）
-          </summary>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {QUALITY_PRESETS.map((preset) => {
-                const active =
-                  Math.abs(temperature - preset.temperature) < 0.01 &&
-                  Math.abs(topP - preset.topP) < 0.01 &&
-                  Math.abs(repetitionPenalty - preset.repetitionPenalty) < 0.01 &&
-                  chunkLength === preset.chunkLength;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className={`action-btn ${active ? "action-btn-primary" : ""}`}
-                    style={{ height: 28, fontSize: 12, padding: "0 8px" }}
-                    onClick={() => applyPreset(preset)}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-                gap: 8,
-              }}
+        {samples.length > 0 && (
+          <label className="field">
+            <span className="field-label">語氣參考音（Style Prompt）</span>
+            <select
+              className="select-ctrl"
+              style={{ width: "100%", minWidth: 0 }}
+              value={selectedSampleId}
+              onChange={(e) => setSelectedSampleId(e.target.value)}
             >
-              <label className="field">
-                <span className="field-label">Temperature ({temperature.toFixed(2)})</span>
-                <input
-                  type="range"
-                  min={0.05}
-                  max={1.5}
-                  step={0.05}
-                  value={temperature}
-                  onChange={(e) => setTemperature(Number(e.target.value))}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Top-P ({topP.toFixed(2)})</span>
-                <input
-                  type="range"
-                  min={0.1}
-                  max={1.0}
-                  step={0.05}
-                  value={topP}
-                  onChange={(e) => setTopP(Number(e.target.value))}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">
-                  Repetition Penalty ({repetitionPenalty.toFixed(2)})
-                </span>
-                <input
-                  type="range"
-                  min={1.0}
-                  max={2.0}
-                  step={0.05}
-                  value={repetitionPenalty}
-                  onChange={(e) => setRepetitionPenalty(Number(e.target.value))}
-                />
-              </label>
-              <label className="field">
-                <span className="field-label">Chunk Length ({chunkLength})</span>
-                <input
-                  type="range"
-                  min={50}
-                  max={500}
-                  step={10}
-                  value={chunkLength}
-                  onChange={(e) => setChunkLength(Number(e.target.value))}
-                />
-              </label>
-            </div>
-            <label className="field">
-              <span className="field-label">Seed（留空為隨機）</span>
-              <input
-                type="number"
-                min={0}
-                max={2147483647}
-                className="input-ctrl"
-                placeholder="隨機"
-                value={seedText}
-                onChange={(e) => setSeedText(e.target.value)}
-              />
-            </label>
-          </div>
-        </details>
+              <option value="">預設主基準音（自動）</option>
+              {samples.map((s) => (
+                <option key={s.sample_id} value={s.sample_id}>
+                  {s.is_primary ? "★ " : ""}
+                  {s.title}｜{s.style_tag} ({s.duration_sec.toFixed(1)}s)
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <PlaygroundQualityPanels
+          voice={voice}
+          sampleCount={samples.length}
+          totalPrompts={totalPrompts}
+          refTranscriptDraft={refTranscriptDraft}
+          savingTranscript={savingTranscript}
+          temperature={temperature}
+          topP={topP}
+          repetitionPenalty={repetitionPenalty}
+          chunkLength={chunkLength}
+          seedText={seedText}
+          onChangeRefTranscript={setRefTranscriptDraft}
+          onSaveRefTranscript={handleSaveRefTranscript}
+          onApplyPreset={applyPreset}
+          onChangeTemperature={setTemperature}
+          onChangeTopP={setTopP}
+          onChangeRepetitionPenalty={setRepetitionPenalty}
+          onChangeChunkLength={setChunkLength}
+          onChangeSeedText={setSeedText}
+        />
 
         {tab === "single" ? (
           <>
@@ -795,197 +664,15 @@ export function PlaygroundDrawer({
             </div>
           </>
         ) : (
-          <>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <span style={{ fontSize: 12, fontWeight: 600 }}>
-                投影片腳本 ({slides.length} 頁)
-              </span>
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ width: 30, height: 30 }}
-                aria-label="新增投影片"
-                title="新增投影片"
-                onClick={() =>
-                  setSlides((prev) => [
-                    ...prev,
-                    {
-                      slide_id: `P${String(prev.length + 1).padStart(2, "0")}`,
-                      text: "",
-                    },
-                  ])
-                }
-              >
-                <IconPlus size={14} />
-              </button>
-            </div>
-
-            {slides.map((s, idx) => (
-              <div
-                key={idx}
-                style={{
-                  border: "1px solid var(--border)",
-                  padding: 8,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                }}
-              >
-                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <input
-                    type="text"
-                    className="input-ctrl"
-                    style={{ width: 84, fontFamily: "var(--font-mono)" }}
-                    value={s.slide_id}
-                    onChange={(e) =>
-                      setSlides((prev) =>
-                        prev.map((r, i) =>
-                          i === idx ? { ...r, slide_id: e.target.value } : r,
-                        ),
-                      )
-                    }
-                  />
-                  <span style={{ flex: 1 }} />
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ width: 30, height: 30 }}
-                    disabled={slides.length <= 1}
-                    aria-label="移除投影片"
-                    title="移除投影片"
-                    onClick={() =>
-                      setSlides((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                  >
-                    <IconClose size={14} />
-                  </button>
-                </div>
-                <textarea
-                  rows={2}
-                  className="textarea-ctrl"
-                  placeholder="輸入此頁旁白..."
-                  value={s.text}
-                  onChange={(e) =>
-                    setSlides((prev) =>
-                      prev.map((r, i) =>
-                        i === idx ? { ...r, text: e.target.value } : r,
-                      ),
-                    )
-                  }
-                />
-              </div>
-            ))}
-
-            <button
-              type="button"
-              className="action-btn action-btn-primary"
-              disabled={deckBusy || !canSynth}
-              onClick={() => void handleSynthesizeDeck()}
-            >
-              {deckBusy ? "批次合成中..." : "執行簡報批次合成"}
-            </button>
-            {!canSynth && (
-              <div style={{ fontSize: 12, color: "var(--warn)" }}>
-                僅 PUBLISHED 狀態聲線可執行簡報批次合成。
-              </div>
-            )}
-
-            {activeProgress && (
-              <div className="panel-box">
-                <div style={{ fontSize: 12, fontWeight: 600 }}>
-                  即時進度 (SSE): {activeProgress.completed_items}/
-                  {activeProgress.total_items} · {activeProgress.status}
-                </div>
-                <div className="meter-bar-track">
-                  <div
-                    className="meter-bar-fill"
-                    style={{
-                      width: `${
-                        activeProgress.total_items > 0
-                          ? Math.round(
-                              (activeProgress.completed_items /
-                                activeProgress.total_items) *
-                                100,
-                            )
-                          : 0
-                      }%`,
-                      background: "var(--accent)",
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {deckResult && (
-              <div className="panel-box">
-                <div style={{ fontSize: 12, fontWeight: 600 }}>
-                  批次結果 · 總時長 {deckResult.total_duration_sec.toFixed(2)}s
-                </div>
-                {deckResult.archive_url && (
-                  <a
-                    href={resolveBlobUrl(deckResult.archive_url)}
-                    download={`${deckResult.job_id}.zip`}
-                    className="action-btn action-btn-primary"
-                    style={{ textDecoration: "none", justifyContent: "center" }}
-                  >
-                    下載完整 ZIP 音檔包
-                  </a>
-                )}
-                {deckResult.items.map((item) => (
-                  <div
-                    key={item.item_id}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: 8,
-                      borderTop: "1px solid var(--border)",
-                      paddingTop: 6,
-                      fontSize: 12,
-                    }}
-                  >
-                    <span style={{ fontFamily: "var(--font-mono)" }}>
-                      {item.item_id} ({item.duration_sec.toFixed(2)}s)
-                    </span>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <a
-                        href={resolveBlobUrl(item.audio_url)}
-                        download={`${item.item_id}.wav`}
-                        className="action-btn"
-                        style={{
-                          height: 28,
-                          fontSize: 12,
-                          textDecoration: "none",
-                        }}
-                      >
-                        WAV
-                      </a>
-                      {item.srt_url && (
-                        <a
-                          href={resolveBlobUrl(item.srt_url)}
-                          download={`${item.item_id}.srt`}
-                          className="action-btn"
-                          style={{
-                            height: 28,
-                            fontSize: 12,
-                            textDecoration: "none",
-                          }}
-                        >
-                          SRT
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
+          <PlaygroundDeckTab
+            slides={slides}
+            deckBusy={deckBusy}
+            canSynth={canSynth}
+            activeProgress={activeProgress}
+            deckResult={deckResult}
+            onChangeSlides={setSlides}
+            onSynthesizeDeck={handleSynthesizeDeck}
+          />
         )}
       </div>
     </aside>

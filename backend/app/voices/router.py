@@ -10,8 +10,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.errors import RawTTSError
-from app.models import LanguageTag, VoiceStatus
+from app.models import LanguageTag, VoiceSample, VoiceStatus
 from app.voices.ingest import AudioIngestService
+from app.voices.prompt_sets import PROMPT_SET_V1, PROMPT_SET_VERSION, get_prompt_by_id, list_prompt_dicts
 from app.voices.publisher import VoicePublisher
 from app.voices.service import VoiceService
 
@@ -50,6 +51,12 @@ class PublishVoiceRequest(BaseModel):
 
 def _error_response(exc: RawTTSError) -> JSONResponse:
     return JSONResponse(status_code=exc.http_status, content=exc.to_dict())
+
+
+def _sample_payload(sample: VoiceSample, audio_url: str) -> dict[str, Any]:
+    data = sample.model_dump(mode="json")
+    data["audio_url"] = audio_url
+    return data
 
 
 def create_voice_router(
@@ -94,6 +101,16 @@ def create_voice_router(
         return JSONResponse(
             status_code=200,
             content={"voices": [v.model_dump(mode="json") for v in voices]},
+        )
+
+    @api.get("/voices/prompt-sets", dependencies=protected_deps)
+    async def get_prompt_sets() -> JSONResponse:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "version": PROMPT_SET_VERSION,
+                "prompts": list_prompt_dicts(),
+            },
         )
 
     @api.get("/voices/{voice_id}", dependencies=protected_deps)
@@ -168,6 +185,148 @@ def create_voice_router(
                     "voice": result.voice.model_dump(mode="json"),
                     "metrics": result.metrics.model_dump(mode="json"),
                     "preview_url": result.preview_url,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.get("/voices/{voice_id}/samples", dependencies=protected_deps)
+    async def list_voice_samples(
+        voice_id: str,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            samples = await voice_service.list_samples(voice_id, tenant_id)
+            completed_prompts = len(
+                {s.prompt_id for s in samples if get_prompt_by_id(s.prompt_id) is not None}
+            )
+            total_duration = round(sum(s.duration_sec for s in samples), 3)
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "voice_id": voice_id,
+                    "prompt_set_version": PROMPT_SET_VERSION,
+                    "total_prompts": len(PROMPT_SET_V1),
+                    "completed_prompts": completed_prompts,
+                    "total_duration_sec": total_duration,
+                    "samples": [
+                        _sample_payload(s, ingest_service.sign_blob_url(s.audio_key))
+                        for s in samples
+                    ],
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.post("/voices/{voice_id}/samples", dependencies=protected_deps)
+    async def upload_prompt_sample(
+        voice_id: str,
+        reference_audio: Annotated[UploadFile, File(...)],
+        prompt_id: Annotated[str, Form(...)],
+        transcript: Annotated[str, Form(...)],
+        style_tag: Annotated[str | None, Form()] = None,
+        title: Annotated[str | None, Form()] = None,
+        set_primary: Annotated[bool, Form()] = False,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            ref_bytes = await reference_audio.read()
+            result = await ingest_service.ingest_prompt_sample(
+                voice_id,
+                tenant_id,
+                reference_wav=ref_bytes,
+                prompt_id=prompt_id,
+                transcript=transcript,
+                style_tag=style_tag,
+                title=title,
+                set_primary=set_primary,
+            )
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "sample": _sample_payload(result.sample, result.audio_url),
+                    "voice": result.voice.model_dump(mode="json"),
+                    "completed_prompts": result.completed_prompts,
+                    "total_prompts": result.total_prompts,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.post("/voices/{voice_id}/samples/{sample_id}/primary", dependencies=protected_deps)
+    async def promote_primary_sample(
+        voice_id: str,
+        sample_id: str,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            sample, voice = await voice_service.set_primary_sample(
+                voice_id, tenant_id, sample_id
+            )
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "sample": _sample_payload(
+                        sample, ingest_service.sign_blob_url(sample.audio_key)
+                    ),
+                    "voice": voice.model_dump(mode="json"),
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.delete("/voices/{voice_id}/samples/{sample_id}", dependencies=protected_deps)
+    async def delete_voice_sample(
+        voice_id: str,
+        sample_id: str,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            remaining_count = await voice_service.delete_sample(
+                voice_id, tenant_id, sample_id
+            )
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "deleted": True,
+                    "sample_id": sample_id,
+                    "remaining_count": remaining_count,
+                },
+            )
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.get("/voices/{voice_id}/corpus-manifest", dependencies=protected_deps)
+    async def get_corpus_manifest(
+        voice_id: str,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            voice = await voice_service.get_voice(voice_id, tenant_id=tenant_id)
+            samples = await voice_service.list_samples(voice_id, tenant_id)
+            completed_prompts = len(
+                {s.prompt_id for s in samples if get_prompt_by_id(s.prompt_id) is not None}
+            )
+            total_duration = round(sum(s.duration_sec for s in samples), 3)
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "schema_version": "rawtts-corpus-v1",
+                    "voice_id": voice.voice_id,
+                    "display_name": voice.display_name,
+                    "prompt_set_version": PROMPT_SET_VERSION,
+                    "completed_prompts": completed_prompts,
+                    "total_prompts": len(PROMPT_SET_V1),
+                    "total_duration_sec": total_duration,
+                    "items": [
+                        _sample_payload(s, ingest_service.sign_blob_url(s.audio_key))
+                        for s in samples
+                    ],
                 },
             )
         except RawTTSError as exc:

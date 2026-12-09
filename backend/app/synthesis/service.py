@@ -34,6 +34,7 @@ class SingleSynthesisResult:
     duration_sec: float
     sample_rate: int
     sha256: str
+    sample_id: str | None = None
 
 
 class SynthesisFacade:
@@ -59,8 +60,13 @@ class SynthesisFacade:
         )
 
     async def _load_voice_for_synth(
-        self, voice_id: str, tenant_id: str, *, preview: bool
-    ) -> tuple[VoiceProfile, bytes | None]:
+        self,
+        voice_id: str,
+        tenant_id: str,
+        *,
+        preview: bool,
+        sample_id: str | None = None,
+    ) -> tuple[VoiceProfile, bytes | None, str | None]:
         voice = await self._voices.get_voice(voice_id, tenant_id=tenant_id)
         if voice is None:
             raise RawTTSError(
@@ -81,10 +87,21 @@ class SynthesisFacade:
                 outcome=OutcomeClass.NOT_RUN,
             )
 
+        if sample_id is not None:
+            sample = await self._voices.get_sample(tenant_id, voice_id, sample_id)
+            if sample is None:
+                raise RawTTSError(
+                    ErrorCode.VOICE_NOT_FOUND,
+                    f"Voice sample not found: {sample_id}",
+                    outcome=OutcomeClass.NOT_RUN,
+                )
+            ref_bytes, _ = await self._blobs.get_blob(sample.audio_key)
+            return voice, ref_bytes, sample.transcript
+
         ref_bytes: bytes | None = None
         if voice.ref_audio_key:
             ref_bytes, _ = await self._blobs.get_blob(voice.ref_audio_key)
-        return voice, ref_bytes
+        return voice, ref_bytes, voice.ref_transcript
 
     async def warmup(self, provider: ProviderName | None = None) -> ProviderHealthResult:
         """Warm up the configured or requested GPU satellite provider."""
@@ -96,6 +113,7 @@ class SynthesisFacade:
         tenant_id: str,
         text: str,
         *,
+        sample_id: str | None = None,
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
@@ -105,8 +123,8 @@ class SynthesisFacade:
         on_progress: ProgressCallback | None = None,
     ) -> SingleSynthesisResult:
         """Normalize text, dispatch single synthesis, store WAV, and update job state."""
-        voice, ref_bytes = await self._load_voice_for_synth(
-            voice_id, tenant_id, preview=preview
+        voice, ref_bytes, ref_transcript = await self._load_voice_for_synth(
+            voice_id, tenant_id, preview=preview, sample_id=sample_id
         )
         norm = self._normalizer.normalize(
             text,
@@ -153,7 +171,7 @@ class SynthesisFacade:
             audio = await self._router.synthesize(
                 norm.segments,
                 ref_audio_bytes=ref_bytes,
-                ref_transcript=voice.ref_transcript,
+                ref_transcript=ref_transcript,
                 speed=eff_speed,
                 provider=selected_provider,
                 quality_params=quality_params,
@@ -206,6 +224,7 @@ class SynthesisFacade:
             duration_sec=round(audio.duration_sec, 3),
             sample_rate=audio.sample_rate,
             sha256=audio.sha256,
+            sample_id=sample_id,
         )
 
     async def synthesize_deck(
@@ -214,6 +233,7 @@ class SynthesisFacade:
         tenant_id: str,
         slides: list[SlideInput],
         *,
+        sample_id: str | None = None,
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
@@ -222,13 +242,15 @@ class SynthesisFacade:
         on_progress: ProgressCallback | None = None,
     ) -> DeckBatchResult:
         """Synthesize a multi-slide deck for a PUBLISHED voice."""
-        voice, ref_bytes = await self._load_voice_for_synth(
-            voice_id, tenant_id, preview=False
+        voice, ref_bytes, ref_transcript = await self._load_voice_for_synth(
+            voice_id, tenant_id, preview=False, sample_id=sample_id
         )
         return await self._deck_batch.execute_batch(
             voice,
             slides,
             ref_audio_bytes=ref_bytes,
+            ref_transcript=ref_transcript,
+            sample_id=sample_id,
             speed=speed,
             dict_overrides=dict_overrides,
             provider=provider,

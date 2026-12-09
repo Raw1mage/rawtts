@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import math
+import re
+import secrets
 import wave
 from dataclasses import dataclass
 
 import numpy as np
 
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
-from app.models import AudioMetrics, VoiceProfile, VoiceStatus, utc_now
+from app.models import AudioMetrics, VoiceProfile, VoiceSample, VoiceStatus, utc_now
 from app.storage.blob_store import BlobStore
 from app.storage.repository import VoiceRepository
+from app.voices.prompt_sets import PROMPT_SET_V1, get_prompt_by_id
 from app.voices.service import VoiceService
 
 MIN_SAMPLE_RATE = 16000
@@ -31,6 +35,17 @@ class IngestResult:
     voice: VoiceProfile
     metrics: AudioMetrics
     preview_url: str
+
+
+@dataclass(frozen=True, slots=True)
+class PromptSampleIngestResult:
+    """Typed result returned by AudioIngestService.ingest_prompt_sample."""
+
+    sample: VoiceSample
+    voice: VoiceProfile
+    completed_prompts: int
+    total_prompts: int
+    audio_url: str
 
 
 def _decode_pcm_wav(raw_bytes: bytes) -> tuple[np.ndarray, int]:
@@ -314,4 +329,106 @@ class AudioIngestService:
             voice=updated_voice,
             metrics=metrics,
             preview_url=preview_url,
+        )
+
+    def sign_blob_url(self, key: str, *, ttl_seconds: int = 900) -> str:
+        """Sign a stored blob key for client playback or corpus manifest export."""
+        return self._blobs.sign_url(key, ttl_seconds=ttl_seconds)
+
+    async def ingest_prompt_sample(
+        self,
+        voice_id: str,
+        tenant_id: str,
+        *,
+        reference_wav: bytes,
+        prompt_id: str,
+        transcript: str,
+        style_tag: str | None = None,
+        title: str | None = None,
+        set_primary: bool = False,
+    ) -> PromptSampleIngestResult:
+        """Validate/normalize a prompt recording, persist VoiceSample, and sync primary voice."""
+        voice = await self._voices.get_voice(voice_id, tenant_id=tenant_id)
+        clean_prompt_id = re.sub(r"[^a-zA-Z0-9_-]+", "_", prompt_id.strip()) or "custom"
+        clean_transcript = transcript.strip()
+        if not clean_transcript:
+            raise RawTTSError(
+                ErrorCode.AUDIO_FORMAT_UNSUPPORTED,
+                "transcript must not be blank",
+                http_status=422,
+            )
+
+        norm_ref_wav, metrics = _analyze_and_normalize(
+            reference_wav,
+            enforce_snr=True,
+        )
+        sha256 = hashlib.sha256(norm_ref_wav).hexdigest()
+        stamp = utc_now().strftime("%Y%m%d%H%M%S%f")
+        audio_key = f"voices/{voice.voice_id}/samples/{clean_prompt_id}_{stamp}.wav"
+        await self._blobs.put_blob(
+            audio_key,
+            norm_ref_wav,
+            content_type="audio/wav",
+            expected_sha256=sha256,
+        )
+
+        existing_samples = await self._repo.list_samples(tenant_id, voice.voice_id)
+        has_primary = any(s.is_primary for s in existing_samples)
+        replacing_primary = clean_prompt_id != "custom" and any(
+            s.prompt_id == clean_prompt_id and s.is_primary for s in existing_samples
+        )
+        is_primary = bool(set_primary or not has_primary or replacing_primary)
+
+        prompt_def = get_prompt_by_id(clean_prompt_id)
+        resolved_style = (
+            style_tag.strip()
+            if style_tag and style_tag.strip()
+            else (prompt_def.style_tag if prompt_def else "custom")
+        )
+        resolved_title = (
+            title.strip()
+            if title and title.strip()
+            else (prompt_def.title if prompt_def else clean_prompt_id)
+        )
+
+        sample = VoiceSample(
+            sample_id=f"smp_{secrets.token_hex(8)}",
+            tenant_id=tenant_id,
+            voice_id=voice.voice_id,
+            prompt_id=clean_prompt_id,
+            style_tag=resolved_style,
+            title=resolved_title,
+            transcript=clean_transcript,
+            audio_key=audio_key,
+            sha256=sha256,
+            duration_sec=metrics.duration_sec,
+            sample_rate=metrics.sample_rate,
+            snr_db=metrics.snr_db,
+            lufs=metrics.lufs,
+            peak_dbfs=metrics.peak_dbfs,
+            is_primary=is_primary,
+            created_at=utc_now(),
+        )
+        saved_sample = await self._repo.upsert_prompt_sample(sample)
+
+        updated_voice = voice
+        if is_primary:
+            if voice.status.value in ("DRAFT", "PENDING_CONSENT"):
+                voice.status = VoiceStatus.PREVIEW_READY
+            voice.ref_audio_key = saved_sample.audio_key
+            voice.ref_transcript = saved_sample.transcript
+            voice.audio_metrics = metrics
+            voice.updated_at = utc_now()
+            updated_voice = await self._repo.update_voice(voice)
+
+        all_samples = await self._repo.list_samples(tenant_id, voice.voice_id)
+        completed_prompts = len(
+            {s.prompt_id for s in all_samples if get_prompt_by_id(s.prompt_id) is not None}
+        )
+        return PromptSampleIngestResult(
+            sample=saved_sample,
+            voice=updated_voice,
+            completed_prompts=completed_prompts,
+            total_prompts=len(PROMPT_SET_V1),
+            audio_url=self._blobs.sign_url(saved_sample.audio_key, ttl_seconds=900),
         )

@@ -45,6 +45,7 @@ class DeckBatchResult:
 
     outcome: OutcomeClass
     job: SynthesisJob
+    sample_id: str | None = None
 
 
 def format_srt_timestamp(seconds: float) -> str:
@@ -87,6 +88,8 @@ class DeckBatchService:
         slides: list[SlideInput],
         *,
         ref_audio_bytes: bytes | None = None,
+        ref_transcript: str | None = None,
+        sample_id: str | None = None,
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
@@ -145,7 +148,7 @@ class DeckBatchService:
             await self._jobs.update_job(job)
             if on_progress is not None:
                 await on_progress(job)
-            return DeckBatchResult(outcome=OutcomeClass.EMPTY, job=job)
+            return DeckBatchResult(outcome=OutcomeClass.EMPTY, job=job, sample_id=sample_id)
 
         job.status = JobStatus.RUNNING
         job.total_items = len(prepared)
@@ -158,6 +161,7 @@ class DeckBatchService:
         sem = asyncio.Semaphore(self._max_concurrency)
         lock = asyncio.Lock()
         eff_speed = speed if speed is not None else voice.default_speed
+        eff_ref_transcript = ref_transcript if ref_transcript is not None else voice.ref_transcript
 
         async def _run_slide(
             idx: int, slide: SlideInput, segs: list[SpeechSegment]
@@ -166,7 +170,7 @@ class DeckBatchService:
                 audio = await self._router.synthesize(
                     segs,
                     ref_audio_bytes=ref_audio_bytes,
-                    ref_transcript=voice.ref_transcript,
+                    ref_transcript=eff_ref_transcript,
                     speed=eff_speed,
                     provider=selected_provider,
                     quality_params=quality_params,
@@ -259,4 +263,4 @@ class DeckBatchService:
         if on_progress is not None:
             await on_progress(job)
 
-        return DeckBatchResult(outcome=OutcomeClass.OK, job=job)
+        return DeckBatchResult(outcome=OutcomeClass.OK, job=job, sample_id=sample_id)

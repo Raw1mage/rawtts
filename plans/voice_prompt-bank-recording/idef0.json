@@ -1,0 +1,82 @@
+{
+  "diagram_title": "8-Prompt Taiwanese Mandarin Voice Recording & Multi-Style Bank",
+  "node_reference": "A0",
+  "activities": [
+    {
+      "id": "A1",
+      "title": "Prompt Set & Sample Persistence",
+      "description": "Define canonical PROMPT_SET_V1 SSOT, VoiceSample model, and voice_samples repository abstraction.",
+      "decomposition": null,
+      "modules": [
+        {
+          "path": "backend/app/voices/prompt_sets.py",
+          "responsibility": "Canonical 8-prompt Taiwanese Mandarin phonetic and prosody definitions.",
+          "exports": ["PROMPT_SET_VERSION", "PROMPT_SET_V1", "PromptDefinition", "get_prompt_by_id"]
+        },
+        {
+          "path": "backend/app/models.py",
+          "responsibility": "VoiceSample Pydantic domain model.",
+          "exports": ["VoiceSample"]
+        },
+        {
+          "path": "backend/app/storage/repository.py",
+          "responsibility": "voice_samples SQLite WAL schema and VoiceRepository protocol methods.",
+          "exports": ["VoiceRepository", "SQLiteVoiceRepository"]
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Sample Ingest & Corpus API",
+      "description": "Validate/normalize prompt recordings, sync primary voice reference, and export rawtts-corpus-v1 manifest.",
+      "decomposition": null,
+      "modules": [
+        {
+          "path": "backend/app/voices/ingest.py",
+          "responsibility": "WAV quality gate, -23 LUFS normalization, and prompt sample persistence.",
+          "exports": ["AudioIngestService"]
+        },
+        {
+          "path": "backend/app/voices/service.py",
+          "responsibility": "Sample listing, primary promotion, deletion fallback, and corpus manifest assembly.",
+          "exports": ["VoiceService"]
+        },
+        {
+          "path": "backend/app/voices/router.py",
+          "responsibility": "REST endpoints for prompt-sets, samples CRUD, primary promotion, and corpus-manifest.",
+          "exports": ["create_voice_router"]
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Style-Prompt Synthesis Routing",
+      "description": "Resolve optional sample_id reference audio and transcript for single, preview, and deck synthesis.",
+      "decomposition": null,
+      "modules": [
+        {
+          "path": "backend/app/synthesis/service.py",
+          "responsibility": "Load sample_id reference WAV/transcript in SynthesisFacade.",
+          "exports": ["SynthesisFacade"]
+        },
+        {
+          "path": "backend/app/synthesis/deck_batch.py",
+          "responsibility": "Thread overridden ref_transcript through DeckBatchService.",
+          "exports": ["DeckBatchService"]
+        },
+        {
+          "path": "backend/app/api/rest.py",
+          "responsibility": "Accept sample_id in SynthesizeBody/SynthesizeDeckBody and include in payloads.",
+          "exports": ["SynthesizeBody", "SynthesizeDeckBody"]
+        }
+      ]
+    }
+  ],
+  "arrows": [
+    {"id": "AR1", "source": "EXTERNAL", "target": "A1:input", "type": "input", "label": "8-Prompt Taiwanese Mandarin Spec"},
+    {"id": "AR2", "source": "A1:output", "target": "A2:control", "type": "control", "label": "PROMPT_SET_V1 & VoiceSample Schema"},
+    {"id": "AR3", "source": "EXTERNAL", "target": "A2:input", "type": "input", "label": "Multipart WAV + prompt_id"},
+    {"id": "AR4", "source": "A2:output", "target": "A3:input", "type": "input", "label": "Stored Samples & Primary Sync"},
+    {"id": "AR5", "source": "A3:output", "target": "EXTERNAL", "type": "output", "label": "Style-Routed Audio & Corpus Manifest"}
+  ]
+}
