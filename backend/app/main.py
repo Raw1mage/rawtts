@@ -127,34 +127,45 @@ def create_app(
     ) -> JSONResponse:
         return JSONResponse(status_code=exc.http_status, content=exc.to_dict())
 
-    async def _probe_default_provider() -> tuple[bool, str]:
+    async def _probe_default_provider() -> dict[str, Any]:
         try:
             warmup = await inference_router.warmup()
-            return warmup.healthy, warmup.detail
+            payload: dict[str, Any] = {
+                "provider": resolved_provider.value,
+                "ready": warmup.healthy,
+                "detail": warmup.detail,
+            }
+            if warmup.default_engine is not None:
+                payload["default_engine"] = warmup.default_engine
+            if warmup.available_engines is not None:
+                payload["available_engines"] = warmup.available_engines
+            if warmup.engine is not None:
+                payload["engine"] = warmup.engine
+            return payload
         except RawTTSError as exc:
-            return False, exc.message
+            return {
+                "provider": resolved_provider.value,
+                "ready": False,
+                "detail": exc.message,
+            }
 
     @fastapi_app.get("/health")
     async def health() -> JSONResponse:
-        ready, detail = await _probe_default_provider()
+        provider_health = await _probe_default_provider()
         return JSONResponse(
             status_code=200,
             content={
                 "status": "ok",
                 "storage": cfg.db_backend,
                 "default_provider": resolved_provider.value,
-                "provider_health": {
-                    "provider": resolved_provider.value,
-                    "ready": ready,
-                    "detail": detail,
-                },
+                "provider_health": provider_health,
             },
         )
 
     @fastapi_app.get("/metrics")
     async def get_metrics() -> PlainTextResponse:
-        ready, _detail = await _probe_default_provider()
-        health_map = {resolved_provider.value: 1 if ready else 0}
+        provider_health = await _probe_default_provider()
+        health_map = {resolved_provider.value: 1 if provider_health["ready"] else 0}
         return PlainTextResponse(
             content=metrics.render_prometheus(provider_health=health_map),
             media_type="text/plain; version=0.0.4; charset=utf-8",

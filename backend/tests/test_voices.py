@@ -357,3 +357,59 @@ async def test_audio_ingest_accepts_short_and_long_durations(tmp_path: Path) -> 
     assert res_long.outcome == OutcomeClass.OK
     assert res_long.voice.status == VoiceStatus.PREVIEW_READY
     assert res_long.metrics.duration_sec == pytest.approx(35.0, abs=0.05)
+
+
+def test_patch_voice_updates_and_clears_ref_transcript(tmp_path: Path) -> None:
+    app, _, _, _ = _build_test_app(tmp_path)
+    client = TestClient(app)
+
+    create_resp = client.post(
+        "/api/voices",
+        headers={"X-Tenant-Id": "t1"},
+        json={
+            "display_name": "Original Name",
+            "language_tags": ["zh-TW"],
+        },
+    )
+    assert create_resp.status_code == 201
+    voice_id = create_resp.json()["voice_id"]
+
+    ref_wav = _synth_pcm16_wav(6.0, speech_amp=0.35, noise_amp=0.001)
+    up_resp = client.post(
+        f"/api/voices/{voice_id}/upload",
+        headers={"X-Tenant-Id": "t1"},
+        data={"ref_transcript": "舊的預設逐字稿"},
+        files={"reference_audio": ("ref.wav", ref_wav, "audio/wav")},
+    )
+    assert up_resp.status_code == 200
+    assert up_resp.json()["voice"]["ref_transcript"] == "舊的預設逐字稿"
+
+    patch_resp = client.patch(
+        f"/api/voices/{voice_id}",
+        headers={"X-Tenant-Id": "t1"},
+        json={
+            "ref_transcript": "  更新後的真實逐字稿。  ",
+            "display_name": "Renamed Voice",
+            "default_speed": 1.15,
+        },
+    )
+    assert patch_resp.status_code == 200
+    patched = patch_resp.json()
+    assert patched["ref_transcript"] == "更新後的真實逐字稿。"
+    assert patched["display_name"] == "Renamed Voice"
+    assert patched["default_speed"] == pytest.approx(1.15)
+
+    clear_resp = client.patch(
+        f"/api/voices/{voice_id}",
+        headers={"X-Tenant-Id": "t1"},
+        json={"ref_transcript": "   "},
+    )
+    assert clear_resp.status_code == 200
+    cleared = clear_resp.json()
+    assert cleared["ref_transcript"] == ""
+    assert cleared["display_name"] == "Renamed Voice"
+    assert cleared["default_speed"] == pytest.approx(1.15)
+
+    get_resp = client.get(f"/api/voices/{voice_id}", headers={"X-Tenant-Id": "t1"})
+    assert get_resp.status_code == 200
+    assert get_resp.json()["ref_transcript"] == ""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
+from typing import Any
 
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import (
@@ -98,6 +99,7 @@ class SynthesisFacade:
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
+        quality_params: dict[str, Any] | None = None,
         preview: bool = False,
         url_ttl_seconds: int = 900,
         on_progress: ProgressCallback | None = None,
@@ -154,6 +156,7 @@ class SynthesisFacade:
                 ref_transcript=voice.ref_transcript,
                 speed=eff_speed,
                 provider=selected_provider,
+                quality_params=quality_params,
             )
         except RawTTSError as exc:
             job.status = (
@@ -214,6 +217,7 @@ class SynthesisFacade:
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
+        quality_params: dict[str, Any] | None = None,
         url_ttl_seconds: int = 900,
         on_progress: ProgressCallback | None = None,
     ) -> DeckBatchResult:
@@ -228,6 +232,7 @@ class SynthesisFacade:
             speed=speed,
             dict_overrides=dict_overrides,
             provider=provider,
+            quality_params=quality_params,
             url_ttl_seconds=url_ttl_seconds,
             on_progress=on_progress,
         )

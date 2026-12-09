@@ -43,6 +43,8 @@ class _MiniMsgpack:
             return b"\xc2"
         if obj is True:
             return b"\xc3"
+        if isinstance(obj, float):
+            return b"\xcb" + struct.pack(">d", obj)
         if isinstance(obj, int):
             if 0 <= obj <= 127:
                 return bytes([obj])
@@ -92,6 +94,8 @@ class _MiniMsgpack:
             return True, idx
         if b <= 0x7F:
             return b, idx
+        if b == 0xCB:
+            return struct.unpack(">d", data[idx : idx + 8])[0], idx + 8
         if b == 0xD2:
             return struct.unpack(">i", data[idx : idx + 4])[0], idx + 4
         if b == 0xC4:
@@ -457,3 +461,152 @@ async def test_control_plane_health_non_throwing_and_blob_range_support(
             bad_range = await client.get(f"/blobs/{token}", headers={"Range": "bytes=999999-"})
             assert bad_range.status_code == 416
             assert bad_range.headers["content-range"] == f"bytes */{total}"
+
+
+@pytest.mark.asyncio
+async def test_quality_params_and_health_engine_metadata(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.main import create_app
+    from app.models import LanguageTag, ProviderName
+    from app.storage.factory import StorageConfig
+
+    adapter_mod = _load_adapter_module()
+    captured_fish_payloads: list[dict[str, object]] = []
+
+    def fish_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/health":
+            return httpx.Response(200, json={"status": "ok"})
+        if request.url.path == "/v1/tts":
+            body = json.loads(request.content.decode("utf-8"))
+            captured_fish_payloads.append(body)
+            return httpx.Response(
+                200,
+                content=_make_sine_wav(duration_sec=0.35, sample_rate=44100),
+                headers={"Content-Type": "audio/wav"},
+            )
+        return httpx.Response(404)
+
+    upstream_adapter = adapter_mod.create_app(
+        upstream_url="http://fish-speech.test",
+        wire_format="json",
+        transport=httpx.MockTransport(fish_handler),
+    )
+
+    captured_worker_payloads: list[dict[str, object]] = []
+    adapter_transport = httpx.ASGITransport(app=upstream_adapter)
+
+    class _CapturingTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(
+                    200,
+                    json={
+                        "status": "ok",
+                        "engine": "fish-speech",
+                        "default_engine": "fish-speech",
+                        "available_engines": ["fish-speech", "cosyvoice2"],
+                        "upstream_ok": True,
+                    },
+                )
+            if request.url.path == "/synthesize":
+                captured_worker_payloads.append(json.loads(request.content.decode("utf-8")))
+            return await adapter_transport.handle_async_request(request)
+
+    monkeypatch.setenv("RAWTTS_DEFAULT_PROVIDER", "http-worker")
+    monkeypatch.setenv("RAWTTS_SIGNING_SECRET", "test-quality-params-secret")
+
+    app = create_app(
+        storage_config=StorageConfig(
+            data_dir=tmp_path,
+            db_backend="sqlite",
+            blob_backend="local",
+            sqlite_path=tmp_path / "quality.db",
+            signing_secret="test-quality-params-secret",
+            blob_url_prefix="/rawtts/blobs",
+        ),
+        default_provider="http-worker",
+    )
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://rawtts.test",
+    ) as client:
+        async with app.router.lifespan_context(app):
+            # Swap the http-worker provider instance with our loopback-capturing provider
+            router = app.state.inference_router
+            router._providers[ProviderName.HTTP_WORKER] = HttpWorkerProvider(
+                "http://adapter.test",
+                transport=_CapturingTransport(),
+            )
+
+            h = await client.get("/health")
+            assert h.status_code == 200
+            ph = h.json()["provider_health"]
+            assert ph["ready"] is True
+            assert ph["default_engine"] == "fish-speech"
+            assert ph["available_engines"] == ["fish-speech", "cosyvoice2"]
+            assert ph["engine"] == "fish-speech"
+
+            voice_resp = await client.post(
+                "/api/voices",
+                json={
+                    "display_name": "Quality Test Voice",
+                    "language_tags": [LanguageTag.ZH_TW.value],
+                },
+            )
+            assert voice_resp.status_code == 201
+            voice_id = voice_resp.json()["voice_id"]
+
+            # Build a 2.0s WAV with 80% speech tone and 20% quiet pause so SNR >= 18 dB
+            n_total = 2 * 24000
+            t_arr = np.arange(n_total, dtype=np.float64) / 24000.0
+            sig = 0.001 * np.random.default_rng(7).standard_normal(n_total)
+            sig[: int(n_total * 0.8)] += 0.25 * np.sin(2.0 * np.pi * 220.0 * t_arr[: int(n_total * 0.8)])
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(24000)
+                wf.writeframes((np.clip(sig, -1.0, 1.0) * 32767.0).astype("<i2").tobytes())
+            ref_wav = buf.getvalue()
+            up = await client.post(
+                f"/api/voices/{voice_id}/upload",
+                data={"ref_transcript": "測試參考逐字稿。"},
+                files={"reference_audio": ("ref.wav", ref_wav, "audio/wav")},
+            )
+            assert up.status_code == 200
+
+            synth = await client.post(
+                "/api/synthesize/preview",
+                json={
+                    "voice_id": voice_id,
+                    "text": "測試品質參數傳遞。",
+                    "provider": "http-worker",
+                    "engine": "fish-speech",
+                    "temperature": 0.25,
+                    "top_p": 0.6,
+                    "repetition_penalty": 1.2,
+                    "chunk_length": 120,
+                    "seed": 42,
+                },
+            )
+            assert synth.status_code == 200
+
+    assert len(captured_worker_payloads) == 1
+    wp = captured_worker_payloads[0]
+    assert wp["engine"] == "fish-speech"
+    assert wp["temperature"] == pytest.approx(0.25)
+    assert wp["top_p"] == pytest.approx(0.6)
+    assert wp["repetition_penalty"] == pytest.approx(1.2)
+    assert wp["chunk_length"] == 120
+    assert wp["seed"] == 42
+
+    assert len(captured_fish_payloads) == 1
+    fp = captured_fish_payloads[0]
+    assert fp["temperature"] == pytest.approx(0.25)
+    assert fp["top_p"] == pytest.approx(0.6)
+    assert fp["repetition_penalty"] == pytest.approx(1.2)
+    assert fp["chunk_length"] == 120
+    assert fp["seed"] == 42

@@ -145,6 +145,33 @@ class VoiceService:
         voice.updated_at = utc_now()
         return await self._repo.update_voice(voice)
 
+    async def update_voice(
+        self,
+        voice_id: str,
+        tenant_id: str,
+        *,
+        ref_transcript: str | None = None,
+        display_name: str | None = None,
+        default_speed: float | None = None,
+    ) -> VoiceProfile:
+        """Update mutable voice metadata (ref_transcript, display_name, default_speed)."""
+        voice = await self.get_voice(voice_id, tenant_id=tenant_id)
+        if ref_transcript is not None:
+            voice.ref_transcript = ref_transcript.strip()
+        if display_name is not None:
+            trimmed_name = display_name.strip()
+            if not trimmed_name:
+                raise RawTTSError(
+                    ErrorCode.AUDIO_FORMAT_UNSUPPORTED,
+                    "display_name must not be blank",
+                    http_status=422,
+                )
+            voice.display_name = trimmed_name
+        if default_speed is not None:
+            voice.default_speed = float(default_speed)
+        voice.updated_at = utc_now()
+        return await self._repo.update_voice(voice)
+
     async def archive_voice(self, voice_id: str, tenant_id: str) -> VoiceProfile:
         """Archive a voice profile."""
         voice = await self.get_voice(voice_id, tenant_id=tenant_id)

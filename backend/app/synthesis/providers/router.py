@@ -10,7 +10,7 @@ import shutil
 import wave
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 import httpx
 import numpy as np
@@ -41,6 +41,19 @@ class ProviderHealthResult:
     provider: ProviderName
     healthy: bool
     detail: str
+    default_engine: str | None = None
+    available_engines: list[str] | None = None
+    engine: str | None = None
+
+
+_QUALITY_PARAM_KEYS = (
+    "engine",
+    "temperature",
+    "top_p",
+    "repetition_penalty",
+    "chunk_length",
+    "seed",
+)
 
 
 @runtime_checkable
@@ -59,6 +72,7 @@ class InferenceProvider(Protocol):
         ref_audio_bytes: bytes | None = None,
         ref_transcript: str | None = None,
         speed: float = 1.0,
+        quality_params: dict[str, Any] | None = None,
     ) -> SynthesisAudioResult: ...
 
 
@@ -108,8 +122,9 @@ class MockInferenceProvider:
         ref_audio_bytes: bytes | None = None,
         ref_transcript: str | None = None,
         speed: float = 1.0,
+        quality_params: dict[str, Any] | None = None,
     ) -> SynthesisAudioResult:
-        del ref_transcript
+        del ref_transcript, quality_params
         clamped_speed = max(0.5, min(2.0, speed))
         base_pitch = 195.0
         if ref_audio_bytes:
@@ -215,10 +230,17 @@ class HttpWorkerProvider:
 
     async def warmup(self) -> ProviderHealthResult:
         url = self._require_url()
+        health_data: dict[str, Any] = {}
         try:
             async with self._client() as client:
                 health = await client.get("/health")
                 health.raise_for_status()
+                try:
+                    parsed = health.json()
+                    if isinstance(parsed, dict):
+                        health_data = parsed
+                except ValueError:
+                    health_data = {}
                 warm = await client.post("/warmup")
                 warm.raise_for_status()
         except httpx.TimeoutException as exc:
@@ -232,7 +254,25 @@ class HttpWorkerProvider:
                 ErrorCode.PROVIDER_UNAVAILABLE,
                 f"http-worker unhealthy at {url}: {exc}",
             ) from exc
-        return ProviderHealthResult(provider=self.name, healthy=True, detail=f"ready at {url}")
+
+        raw_default_engine = health_data.get("default_engine")
+        default_engine = raw_default_engine if isinstance(raw_default_engine, str) else None
+        raw_engine = health_data.get("engine")
+        engine = raw_engine if isinstance(raw_engine, str) else None
+        raw_available = health_data.get("available_engines")
+        available_engines = (
+            [str(item) for item in raw_available if isinstance(item, str)]
+            if isinstance(raw_available, list)
+            else None
+        )
+        return ProviderHealthResult(
+            provider=self.name,
+            healthy=True,
+            detail=f"ready at {url}",
+            default_engine=default_engine,
+            available_engines=available_engines,
+            engine=engine,
+        )
 
     async def synthesize(
         self,
@@ -241,9 +281,10 @@ class HttpWorkerProvider:
         ref_audio_bytes: bytes | None = None,
         ref_transcript: str | None = None,
         speed: float = 1.0,
+        quality_params: dict[str, Any] | None = None,
     ) -> SynthesisAudioResult:
         url = self._require_url()
-        payload = {
+        payload: dict[str, Any] = {
             "segments": [
                 {
                     "kind": "speech" if s.kind == "text" else s.kind,
@@ -258,6 +299,11 @@ class HttpWorkerProvider:
                 base64.b64encode(ref_audio_bytes).decode("ascii") if ref_audio_bytes else None
             ),
         }
+        if quality_params:
+            for key in _QUALITY_PARAM_KEYS:
+                val = quality_params.get(key)
+                if val is not None:
+                    payload[key] = val
         try:
             async with self._client() as client:
                 resp = await client.post("/synthesize", json=payload)
@@ -345,8 +391,9 @@ class DginfraBatchProvider:
         ref_audio_bytes: bytes | None = None,
         ref_transcript: str | None = None,
         speed: float = 1.0,
+        quality_params: dict[str, Any] | None = None,
     ) -> SynthesisAudioResult:
-        del segments, ref_audio_bytes, ref_transcript, speed
+        del segments, ref_audio_bytes, ref_transcript, speed, quality_params
         self._validate_configured()
         raise RawTTSError(
             ErrorCode.PROVIDER_UNAVAILABLE,
@@ -375,8 +422,9 @@ class VgpumcpSlotProvider:
         ref_audio_bytes: bytes | None = None,
         ref_transcript: str | None = None,
         speed: float = 1.0,
+        quality_params: dict[str, Any] | None = None,
     ) -> SynthesisAudioResult:
-        del segments, ref_audio_bytes, ref_transcript, speed
+        del segments, ref_audio_bytes, ref_transcript, speed, quality_params
         raise RawTTSError(
             ErrorCode.PROVIDER_BACKEND_UNSUPPORTED,
             "vgpumcp-slot has no registered TTS Colab backend in Phase 1; "
@@ -425,6 +473,7 @@ class InferenceRouter:
         ref_transcript: str | None = None,
         speed: float = 1.0,
         provider: ProviderName | None = None,
+        quality_params: dict[str, Any] | None = None,
     ) -> SynthesisAudioResult:
         impl = self.get_provider(provider)
         return await impl.synthesize(
@@ -432,4 +481,5 @@ class InferenceRouter:
             ref_audio_bytes=ref_audio_bytes,
             ref_transcript=ref_transcript,
             speed=speed,
+            quality_params=quality_params,
         )

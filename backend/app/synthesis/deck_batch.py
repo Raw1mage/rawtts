@@ -9,6 +9,7 @@ import secrets
 import zipfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import (
@@ -89,6 +90,7 @@ class DeckBatchService:
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
+        quality_params: dict[str, Any] | None = None,
         url_ttl_seconds: int = 900,
         on_progress: ProgressCallback | None = None,
     ) -> DeckBatchResult:
@@ -167,6 +169,7 @@ class DeckBatchService:
                     ref_transcript=voice.ref_transcript,
                     speed=eff_speed,
                     provider=selected_provider,
+                    quality_params=quality_params,
                 )
                 wav_key = f"jobs/{job_id}/slides/{slide.slide_id}.wav"
                 srt_key = f"jobs/{job_id}/slides/{slide.slide_id}.srt"

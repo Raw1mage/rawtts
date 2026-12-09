@@ -305,6 +305,12 @@ export default function StudioPage() {
             healthLoaded={Boolean(health)}
             providerReady={health?.provider_health.ready ?? false}
             providerDetail={health?.provider_health.detail ?? ""}
+            availableEngines={health?.provider_health.available_engines ?? []}
+            defaultEngine={
+              health?.provider_health.default_engine ??
+              health?.provider_health.engine ??
+              ""
+            }
             latestProgress={latestProgress}
             onClose={() => setDrawerOpen(false)}
             onVoiceUpdated={(updated) => {

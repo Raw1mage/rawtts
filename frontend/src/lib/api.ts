@@ -194,6 +194,25 @@ export function createVoice(
   });
 }
 
+export function updateVoiceProfile(
+  tenantId: string,
+  voiceId: string,
+  patch: {
+    ref_transcript?: string;
+    display_name?: string;
+    default_speed?: number;
+  },
+): Promise<VoiceProfile> {
+  return requestJson<VoiceProfile>(
+    `/api/voices/${encodeURIComponent(voiceId)}`,
+    {
+      method: "PATCH",
+      tenantId,
+      body: patch,
+    },
+  );
+}
+
 export function updateVoiceDictionary(
   tenantId: string,
   voiceId: string,
@@ -253,16 +272,35 @@ export function deleteVoice(
   );
 }
 
+export interface SynthesizeQualityParams {
+  engine?: string;
+  temperature?: number;
+  top_p?: number;
+  repetition_penalty?: number;
+  chunk_length?: number;
+  seed?: number;
+}
+
+export interface SynthesizeSingleRequest extends SynthesizeQualityParams {
+  voice_id: string;
+  text: string;
+  speed?: number;
+  provider?: ProviderName;
+  dict_overrides?: Record<string, string>;
+  preview?: boolean;
+}
+
+export interface SynthesizeDeckRequest extends SynthesizeQualityParams {
+  voice_id: string;
+  slides: Array<{ slide_id: string; text: string; notes?: string }>;
+  speed?: number;
+  provider?: ProviderName;
+  dict_overrides?: Record<string, string>;
+}
+
 export function synthesizeSingle(
   tenantId: string,
-  payload: {
-    voice_id: string;
-    text: string;
-    speed?: number;
-    provider?: ProviderName;
-    dict_overrides?: Record<string, string>;
-    preview?: boolean;
-  },
+  payload: SynthesizeSingleRequest,
 ): Promise<SynthesisSingleResponse> {
   const path = payload.preview ? "/api/synthesize/preview" : "/api/synthesize";
   return requestJson<SynthesisSingleResponse>(path, {
@@ -274,19 +312,21 @@ export function synthesizeSingle(
       speed: payload.speed,
       provider: payload.provider,
       dict_overrides: payload.dict_overrides,
+      ...(payload.engine ? { engine: payload.engine } : {}),
+      ...(payload.temperature !== undefined ? { temperature: payload.temperature } : {}),
+      ...(payload.top_p !== undefined ? { top_p: payload.top_p } : {}),
+      ...(payload.repetition_penalty !== undefined
+        ? { repetition_penalty: payload.repetition_penalty }
+        : {}),
+      ...(payload.chunk_length !== undefined ? { chunk_length: payload.chunk_length } : {}),
+      ...(payload.seed !== undefined ? { seed: payload.seed } : {}),
     },
   });
 }
 
 export function synthesizeDeck(
   tenantId: string,
-  payload: {
-    voice_id: string;
-    slides: Array<{ slide_id: string; text: string; notes?: string }>;
-    speed?: number;
-    provider?: ProviderName;
-    dict_overrides?: Record<string, string>;
-  },
+  payload: SynthesizeDeckRequest,
 ): Promise<SynthesisDeckResponse> {
   return requestJson<SynthesisDeckResponse>("/api/synthesize/deck", {
     method: "POST",

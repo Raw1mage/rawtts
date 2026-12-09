@@ -15,6 +15,9 @@ export const DEFAULT_TRAINING_SCRIPT_LINES: string[] = [
   "請保持自然、穩定的說話速度，不要太快也不要太慢；如果有需要，可以在句尾稍微停頓半秒鐘。",
 ];
 
+export const DEFAULT_TRAINING_SCRIPT_TEXT =
+  DEFAULT_TRAINING_SCRIPT_LINES.join(" ");
+
 interface DirectSampleModalProps {
   voice: VoiceProfile;
   tenantId: string;
@@ -32,7 +35,7 @@ export function DirectSampleModal({
 }: DirectSampleModalProps) {
   const [mode, setMode] = useState<"record" | "upload">("record");
   const [transcript, setTranscript] = useState(
-    voice.ref_transcript?.trim() || DEFAULT_TRAINING_SCRIPT_LINES.join(" "),
+    voice.ref_transcript?.trim() || "",
   );
   const [recording, setRecording] = useState(false);
   const [telemetry, setTelemetry] = useState<LiveAudioTelemetry>({
@@ -121,8 +124,8 @@ export function DirectSampleModal({
       setErrorMsg("請先錄音或選擇一個有效的 .wav 音檔。");
       return;
     }
-    if (!transcript.trim()) {
-      setErrorMsg("請填入對應的朗讀文稿（逐字稿）。");
+    if (mode === "record" && !transcript.trim()) {
+      setErrorMsg("請填入對應的朗讀文稿（逐字稿），或點擊「帶入範本朗讀稿」。");
       return;
     }
 
@@ -181,7 +184,7 @@ export function DirectSampleModal({
         <form className="modal-body" onSubmit={(e) => void handleSubmit(e)}>
           <div className="field">
             <span className="field-label">
-              最佳語音訓練用稿（建議安靜環境朗讀 10–20 秒，涵蓋國語四聲與中英混讀）
+              參考音建議 10–15 秒乾淨人聲，且逐字稿須與實際說話內容完全一致（不一致會大幅降低唸稿正確率）。
             </span>
             <div
               style={{
@@ -198,16 +201,36 @@ export function DirectSampleModal({
                 </div>
               ))}
             </div>
-            <label className="field">
-              <span className="field-label">實際唸出的逐字稿（可微調）</span>
+            <div className="field">
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span className="field-label">
+                  實際唸出的逐字稿（若不確定請留空）
+                </span>
+                <button
+                  type="button"
+                  className="action-btn"
+                  style={{ height: 28, fontSize: 12, padding: "0 8px" }}
+                  onClick={() => setTranscript(DEFAULT_TRAINING_SCRIPT_TEXT)}
+                >
+                  帶入範本朗讀稿
+                </button>
+              </div>
               <textarea
                 className="textarea-ctrl textarea-script"
                 rows={6}
+                placeholder="請輸入與上傳音檔完全一致的逐字稿；若不確定請留空，切勿填寫不吻合的文字"
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
-                required
               />
-            </label>
+            </div>
           </div>
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>

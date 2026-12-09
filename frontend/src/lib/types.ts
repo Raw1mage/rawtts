@@ -65,6 +65,9 @@ export interface HealthResponse {
     provider: ProviderName;
     ready: boolean;
     detail: string;
+    default_engine?: string;
+    available_engines?: string[];
+    engine?: string;
   };
 }
 

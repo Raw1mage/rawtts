@@ -37,6 +37,12 @@ class SynthesizeRequest(BaseModel):
     speed: float = 1.0
     ref_transcript: str | None = None
     ref_audio_b64: str | None = None
+    engine: str | None = Field(default=None, max_length=64)
+    temperature: float | None = Field(default=None, ge=0.05, le=1.5)
+    top_p: float | None = Field(default=None, ge=0.1, le=1.0)
+    repetition_penalty: float | None = Field(default=None, ge=1.0, le=2.0)
+    chunk_length: int | None = Field(default=None, ge=50, le=500)
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
 
 
 def _decode_ref_audio(ref_audio_b64: str | None) -> bytes | None:
@@ -110,6 +116,11 @@ def _build_tts_request(
     ref_audio_bytes: bytes | None,
     ref_audio_b64: str | None,
     ref_transcript: str | None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    repetition_penalty: float | None = None,
+    chunk_length: int | None = None,
+    seed: int | None = None,
 ) -> tuple[dict[str, str], dict | bytes]:
     references: list[dict[str, object]] = []
     if ref_audio_bytes is not None:
@@ -122,7 +133,13 @@ def _build_tts_request(
         "streaming": False,
         "normalize": True,
         "references": references,
+        "temperature": 0.35 if temperature is None else temperature,
+        "top_p": 0.65 if top_p is None else top_p,
+        "repetition_penalty": 1.15 if repetition_penalty is None else repetition_penalty,
+        "chunk_length": 150 if chunk_length is None else chunk_length,
     }
+    if seed is not None:
+        payload["seed"] = seed
 
     if wire_format == "msgpack":
         if msgpack is None:
@@ -179,13 +196,30 @@ def create_app(
             transport=transport,
         )
 
-    async def _call_tts(client: httpx.AsyncClient, text: str, ref_bytes: bytes | None, ref_b64: str | None, ref_tx: str | None) -> bytes:
+    async def _call_tts(
+        client: httpx.AsyncClient,
+        text: str,
+        ref_bytes: bytes | None,
+        ref_b64: str | None,
+        ref_tx: str | None,
+        *,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        repetition_penalty: float | None = None,
+        chunk_length: int | None = None,
+        seed: int | None = None,
+    ) -> bytes:
         headers, body = _build_tts_request(
             text=text,
             wire_format=resolved_wire,
             ref_audio_bytes=ref_bytes,
             ref_audio_b64=ref_b64,
             ref_transcript=ref_tx,
+            temperature=temperature,
+            top_p=top_p,
+            repetition_penalty=repetition_penalty,
+            chunk_length=chunk_length,
+            seed=seed,
         )
         try:
             if isinstance(body, bytes):
@@ -271,7 +305,18 @@ def create_app(
                 if not text:
                     continue
 
-                raw_wav = await _call_tts(client, text, ref_bytes, ref_b64_clean, req.ref_transcript)
+                raw_wav = await _call_tts(
+                    client,
+                    text,
+                    ref_bytes,
+                    ref_b64_clean,
+                    req.ref_transcript,
+                    temperature=req.temperature,
+                    top_p=req.top_p,
+                    repetition_penalty=req.repetition_penalty,
+                    chunk_length=req.chunk_length,
+                    seed=req.seed,
+                )
                 seg_sr, samples = _decode_wav_mono(raw_wav)
                 if target_sr is None:
                     target_sr = seg_sr
@@ -296,7 +341,7 @@ def create_app(
             content=wav_out,
             media_type="audio/wav",
             headers={
-                "X-RawTTS-Engine": "fish-speech",
+                "X-RawTTS-Engine": req.engine or "fish-speech",
                 "X-RawTTS-Sample-Rate": str(final_sr),
                 "X-RawTTS-Duration-Sec": f"{duration_sec:.3f}",
             },

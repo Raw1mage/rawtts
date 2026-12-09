@@ -31,6 +31,12 @@ class SynthesizeBody(BaseModel):
     speed: float | None = Field(default=None, ge=0.5, le=2.0)
     provider: ProviderName | None = None
     dict_overrides: dict[str, str] | None = None
+    engine: str | None = Field(default=None, max_length=64)
+    temperature: float | None = Field(default=None, ge=0.05, le=1.5)
+    top_p: float | None = Field(default=None, ge=0.1, le=1.0)
+    repetition_penalty: float | None = Field(default=None, ge=1.0, le=2.0)
+    chunk_length: int | None = Field(default=None, ge=50, le=500)
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
 
 
 class DeckSlideBody(BaseModel):
@@ -45,6 +51,21 @@ class SynthesizeDeckBody(BaseModel):
     speed: float | None = Field(default=None, ge=0.5, le=2.0)
     provider: ProviderName | None = None
     dict_overrides: dict[str, str] | None = None
+    engine: str | None = Field(default=None, max_length=64)
+    temperature: float | None = Field(default=None, ge=0.05, le=1.5)
+    top_p: float | None = Field(default=None, ge=0.1, le=1.0)
+    repetition_penalty: float | None = Field(default=None, ge=1.0, le=2.0)
+    chunk_length: int | None = Field(default=None, ge=50, le=500)
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
+
+
+def _extract_quality_params(body: SynthesizeBody | SynthesizeDeckBody) -> dict[str, Any] | None:
+    params: dict[str, Any] = {}
+    for key in ("engine", "temperature", "top_p", "repetition_penalty", "chunk_length", "seed"):
+        val = getattr(body, key, None)
+        if val is not None:
+            params[key] = val
+    return params or None
 
 
 class OpenAISpeechBody(BaseModel):
@@ -372,6 +393,7 @@ def create_rest_router(
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,
+                quality_params=_extract_quality_params(body),
                 preview=False,
                 on_progress=_publish_job_progress,
             )
@@ -398,6 +420,7 @@ def create_rest_router(
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,
+                quality_params=_extract_quality_params(body),
                 preview=True,
                 on_progress=_publish_job_progress,
             )
@@ -428,6 +451,7 @@ def create_rest_router(
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,
+                quality_params=_extract_quality_params(body),
                 on_progress=_publish_job_progress,
             )
             metrics.observe_synthesis(

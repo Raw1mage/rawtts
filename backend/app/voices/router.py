@@ -37,6 +37,12 @@ class UpdateDictRequest(BaseModel):
     replace: bool = False
 
 
+class UpdateVoiceRequest(BaseModel):
+    ref_transcript: str | None = Field(default=None, max_length=4000)
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    default_speed: float | None = Field(default=None, ge=0.5, le=2.0)
+
+
 class PublishVoiceRequest(BaseModel):
     ref_transcript: str | None = None
     default_speed: float | None = Field(default=None, ge=0.5, le=2.0)
@@ -98,6 +104,25 @@ def create_voice_router(
         tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
         try:
             voice = await voice_service.get_voice(voice_id, tenant_id=tenant_id)
+            return JSONResponse(status_code=200, content=voice.model_dump(mode="json"))
+        except RawTTSError as exc:
+            return _error_response(exc)
+
+    @api.patch("/voices/{voice_id}", dependencies=protected_deps)
+    async def update_voice(
+        voice_id: str,
+        body: UpdateVoiceRequest,
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            voice = await voice_service.update_voice(
+                voice_id,
+                tenant_id,
+                ref_transcript=body.ref_transcript,
+                display_name=body.display_name,
+                default_speed=body.default_speed,
+            )
             return JSONResponse(status_code=200, content=voice.model_dump(mode="json"))
         except RawTTSError as exc:
             return _error_response(exc)
