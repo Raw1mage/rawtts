@@ -41,6 +41,12 @@ export type SynthesisEngine = "cosyvoice2" | "fish-speech" | "voxcpm2" | "voxcpm
 
 export type TrainingProviderName = "http-worker" | "dginfra-batch" | "mock";
 
+export type SingingPitchMode = "auto" | "manual";
+
+export type SingingJobMode = "cover" | "voice_cloned" | "base_only";
+
+export type SingingProviderName = "http-worker" | "mock";
+
 export interface AudioMetrics {
   duration_sec: number;
   sample_rate: number;
@@ -387,4 +393,44 @@ export interface VoiceCheckpointListResponse {
   outcome: string;
   active_checkpoint_id: string | null;
   checkpoints: VoiceCheckpoint[];
+}
+
+export interface SingingJobRecord {
+  singing_job_id: string;
+  job_id: string;
+  voice_id: string;
+  kind: string;
+  mode: SingingJobMode;
+  provider: "http-worker" | "dginfra-batch" | "mock";
+  stage: string | null;
+  status: JobStatus;
+  progress_seq: number;
+  pitch_shift_applied: number | null;
+  error_code: string | null;
+  error_message: string | null;
+  mix_url: string | null;
+  vocals_url: string | null;
+  instrumental_url: string | null;
+  base_song_url: string | null;
+  sha256: string | null;
+  sample_rate: number | null;
+  duration_sec: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SingingCoverStartResponse {
+  singing_job_id: string;
+  job_id: string;
+  voice_id: string;
+  mode: SingingJobMode;
+  stage: string | null;
+  status: JobStatus;
+  progress_seq: number;
+}
+
+export interface SingingCoverListResponse {
+  voice_id: string;
+  outcome: string;
+  jobs: SingingJobRecord[];
 }

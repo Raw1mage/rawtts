@@ -1,0 +1,293 @@
+{
+  "diagram_title": "RawTTS Custom-Voice Singing Synthesis Workflow (Phase 3A & 3B)",
+  "node_reference": "A0",
+  "activities": [
+    {
+      "id": "A1",
+      "title": "Ingest & Separate Song Stems",
+      "description": "Validate song upload or composed audio, enforce spoken-consent gate, separate dry vocals and accompaniment via BS-RoFormer, and align target key.",
+      "modules": [
+        {
+          "path": "backend/app/singing/cover_service.py",
+          "responsibility": "Facade orchestrating async SINGING_COVER validation, stem separation, pitch alignment, SVC conversion, and remixing (<= 350 LOC)",
+          "exports": ["SingingCoverFacade", "CoverExecutionResult"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A1: Ingest & Separate Song Stems",
+        "node_reference": "A1",
+        "activities": [
+          {
+            "id": "A11",
+            "title": "Validate Song & Voice Consent",
+            "description": "Check audio MIME/size/duration limits, verify voice existence and spoken-consent gate, and resolve 10-30s voice prompt or Phase 3C checkpoint.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/validator.py",
+                "responsibility": "Song upload validation, spoken-consent hard gate, and voice prompt/checkpoint resolution (<= 250 LOC)",
+                "exports": ["SingingRequestValidator", "ValidatedSingingInput"]
+              }
+            ]
+          },
+          {
+            "id": "A12",
+            "title": "Separate Vocals & Stems",
+            "description": "Route audio through VocalSeparatorProvider (BS-RoFormer / Mel-Band-RoFormer on GPU satellite or mock) to split dry vocals and accompaniment.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/providers/separator.py",
+                "responsibility": "VocalSeparatorProvider protocol, non-fallback router, LlmserverSeparatorProvider, and MockSeparatorProvider (<= 350 LOC)",
+                "exports": ["VocalSeparatorProvider", "SeparatorRouter", "LlmserverSeparatorProvider", "MockSeparatorProvider"]
+              }
+            ]
+          },
+          {
+            "id": "A13",
+            "title": "Align Pitch & Verify Vocals",
+            "description": "Verify separated vocal track contains singable vocal energy (pure instrumental settles empty), compute auto/manual semitone shift, and stage 48kHz scratch WAVs.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/pitch_align.py",
+                "responsibility": "Dry vocal activity gate, auto/manual semitone key alignment (-12..+12), and scratch WAV staging (<= 250 LOC)",
+                "exports": ["VocalPitchAligner", "AlignedStemBundle"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A1_I1", "source": "EXTERNAL", "target": "A11:input", "label": "Song Audio & Voice", "type": "input" },
+          { "id": "A1_C1", "source": "EXTERNAL", "target": "A11:control", "label": "Consent & MIME Rules", "type": "control" },
+          { "id": "A1_C2", "source": "EXTERNAL", "target": "A13:control", "label": "Pitch Shift Config", "type": "control" },
+          { "id": "A1_M1", "source": "EXTERNAL", "target": "A12:mechanism", "label": "BS-RoFormer Satellite", "type": "mechanism" },
+          { "id": "A1_M2", "source": "EXTERNAL", "target": "A13:mechanism", "label": "ffmpeg 48k Engine", "type": "mechanism" },
+          { "id": "A1_F1", "source": "A11:output", "target": "A12:input", "label": "Validated Song WAV", "type": "input" },
+          { "id": "A1_F2", "source": "A11:output", "target": "A13:control", "label": "Voice Prompt Ref", "type": "control" },
+          { "id": "A1_F3", "source": "A12:output", "target": "A13:input", "label": "Raw Separated Stems", "type": "input" },
+          { "id": "A1_O1", "source": "A13:output", "target": "EXTERNAL", "label": "Aligned Vocal & Inst", "type": "output" }
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "title": "Convert Singing Voice & Remix",
+      "description": "Dispatch dry vocals and voice reference to Zero-Shot SoulX-Singer-SVC (or Phase 3C RVC hook), then master and remix with accompaniment at -14 LUFS.",
+      "modules": [
+        {
+          "path": "backend/app/singing/svc_router.py",
+          "responsibility": "Facade routing singing voice conversion jobs across SingingProvider adapters without silent fallback (<= 350 LOC)",
+          "exports": ["SingingConversionFacade", "SingingProviderRouter"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A2: Convert Singing Voice & Remix",
+        "node_reference": "A2",
+        "activities": [
+          {
+            "id": "A21",
+            "title": "Select Singing Provider",
+            "description": "Resolve configured SingingProvider adapter (llmserver SoulX-Singer-SVC, mock, or future Phase 3C rvc-v2 checkpoint) with strict non-fallback errors.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/providers/svc.py",
+                "responsibility": "SingingProvider protocol, provider dispatch table, MockSingingProvider, and Phase 3C rvc-v2 extension hook (<= 400 LOC)",
+                "exports": ["SingingProvider", "SingingConversionRequest", "MockSingingProvider"]
+              }
+            ]
+          },
+          {
+            "id": "A22",
+            "title": "Execute Zero-Shot SVC",
+            "description": "Invoke llmserver SoulX-Singer-SVC bridge over HTTP with dry vocal, 10-30s voice prompt, and semitone shift under non-evicting VRAM lease.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/providers/soulx_client.py",
+                "responsibility": "LlmserverSoulXSvcProvider HTTP adapter with VRAM busy/timeout taxonomy and 48kHz PCM verification (<= 350 LOC)",
+                "exports": ["LlmserverSoulXSvcProvider"]
+              }
+            ]
+          },
+          {
+            "id": "A23",
+            "title": "Remix & Loudness Master",
+            "description": "Blend converted vocal track with accompaniment via bounded ffmpeg filtergraph (vocal/inst gain, light room glue, -14 LUFS mastering, 48kHz WAV).",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/mixer.py",
+                "responsibility": "Deterministic ffmpeg stem remixing, gain balance, and -14 LUFS 48kHz WAV mastering (<= 300 LOC)",
+                "exports": ["StemRemixMaster", "RemixSpec", "MasteredSongBundle"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A2_I1", "source": "EXTERNAL", "target": "A21:input", "label": "Aligned Vocal & Inst", "type": "input" },
+          { "id": "A2_C1", "source": "EXTERNAL", "target": "A21:control", "label": "Provider & No-Fallback", "type": "control" },
+          { "id": "A2_C2", "source": "EXTERNAL", "target": "A23:control", "label": "Mix Gain & -14 LUFS", "type": "control" },
+          { "id": "A2_M1", "source": "EXTERNAL", "target": "A22:mechanism", "label": "SoulX-SVC Satellite", "type": "mechanism" },
+          { "id": "A2_M2", "source": "EXTERNAL", "target": "A23:mechanism", "label": "ffmpeg Loudnorm", "type": "mechanism" },
+          { "id": "A2_F1", "source": "A21:output", "target": "A22:input", "label": "Bound SVC Request", "type": "input" },
+          { "id": "A2_F2", "source": "A22:output", "target": "A23:input", "label": "Converted Vocal WAV", "type": "input" },
+          { "id": "A2_O1", "source": "A23:output", "target": "EXTERNAL", "label": "Mastered Mix & Stems", "type": "output" }
+        ]
+      }
+    },
+    {
+      "id": "A3",
+      "title": "Compose Original Song (Phase 3B)",
+      "description": "Validate zh-TW/EN lyrics and style tags, generate full-length base songs via ACE-Step-1.5, and route either base_only or voice_cloned into A1/A2.",
+      "modules": [
+        {
+          "path": "backend/app/singing/song_service.py",
+          "responsibility": "Facade orchestrating async SONG_GENERATE jobs across ACE-Step composition and optional voice-swap pipeline (<= 350 LOC)",
+          "exports": ["SongGenerationFacade", "SongGenerationResult"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A3: Compose Original Song (Phase 3B)",
+        "node_reference": "A3",
+        "activities": [
+          {
+            "id": "A31",
+            "title": "Validate Lyrics & Style",
+            "description": "Validate Traditional Chinese / English lyrics, section tags, style prompt, duration bounds (15-240s), output mode, and consent gate.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/lyrics.py",
+                "responsibility": "Lyrics/style validation, section-tag sanitizer, and output-mode policy checks (<= 250 LOC)",
+                "exports": ["LyricsPromptValidator", "ValidatedSongPrompt"]
+              }
+            ]
+          },
+          {
+            "id": "A32",
+            "title": "Generate Base Song",
+            "description": "Call SongComposerProvider (ACE-Step-1.5 2B Turbo on llmserver, XL 4B via dginfra-batch, or mock) to render full-length base song audio.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/providers/composer.py",
+                "responsibility": "SongComposerProvider protocol, LlmserverAceStepProvider, DginfraAceStepProvider, and MockSongComposerProvider (<= 400 LOC)",
+                "exports": ["SongComposerProvider", "ComposerRouter", "LlmserverAceStepProvider", "MockSongComposerProvider"]
+              }
+            ]
+          },
+          {
+            "id": "A33",
+            "title": "Bridge Base to Voice Swap",
+            "description": "Emit base_song directly for mode=base_only, or hand off base_song into A12/A22/A23 voice-swap pipeline under unified monotonic progress_seq.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/singing/pipeline_bridge.py",
+                "responsibility": "Two-stage song-to-cover bridge coordinating monotonic SSE progress across composing/separating/converting/mixing (<= 250 LOC)",
+                "exports": ["SongVoiceSwapBridge"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A3_I1", "source": "EXTERNAL", "target": "A31:input", "label": "Lyrics & Style Prompt", "type": "input" },
+          { "id": "A3_C1", "source": "EXTERNAL", "target": "A31:control", "label": "Mode & Consent Policy", "type": "control" },
+          { "id": "A3_C2", "source": "EXTERNAL", "target": "A32:control", "label": "VRAM & Budget Limits", "type": "control" },
+          { "id": "A3_M1", "source": "EXTERNAL", "target": "A32:mechanism", "label": "ACE-Step-1.5 Satellite", "type": "mechanism" },
+          { "id": "A3_F1", "source": "A31:output", "target": "A32:input", "label": "Sanitized Song Spec", "type": "input" },
+          { "id": "A3_F2", "source": "A32:output", "target": "A33:input", "label": "Generated Base Song", "type": "input" },
+          { "id": "A3_O1", "source": "A33:output", "target": "EXTERNAL", "label": "Song Output or Swap", "type": "output" }
+        ]
+      }
+    },
+    {
+      "id": "A4",
+      "title": "Persist, Stream & Expose UI/MCP",
+      "description": "Persist immutable singing job records and SHA-256 stem blobs, stream SSE progress, expose REST and zero-Base64 MCP tools, and render Singing Studio UI.",
+      "modules": [
+        {
+          "path": "backend/app/singing/router.py",
+          "responsibility": "FastAPI REST router for singing-covers and song-generations job submission, status, and artifact retrieval (<= 350 LOC)",
+          "exports": ["create_singing_router"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A4: Persist, Stream & Expose UI/MCP",
+        "node_reference": "A4",
+        "activities": [
+          {
+            "id": "A41",
+            "title": "Persist Singing Artifacts",
+            "description": "Store singing_jobs and singing_artifacts metadata in SQLite/PG-portable SingingRepository and persist immutable mix/vocals/inst WAVs in BlobStore.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/storage/singing_repo.py",
+                "responsibility": "SingingRepository protocol and SQLiteSingingRepository WAL migrations + BlobStore SHA-256 artifact registry (<= 350 LOC)",
+                "exports": ["SingingRepository", "SQLiteSingingRepository"]
+              }
+            ]
+          },
+          {
+            "id": "A42",
+            "title": "Expose REST, SSE & MCP",
+            "description": "Stream monotonic job_progress SSE events and expose zero-Base64 MCP tools (tts_sing_cover, tts_compose_song) returning signed download URLs.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/mcp/singing_tools.py",
+                "responsibility": "Zero-Base64 MCP tool registrations for tts_sing_cover and tts_compose_song with signed URL envelopes (<= 300 LOC)",
+                "exports": ["register_singing_mcp_tools"]
+              }
+            ]
+          },
+          {
+            "id": "A43",
+            "title": "Render Singing Studio UI",
+            "description": "Render utilitarian minimalist AI Cover and Original Song studio tab with key slider, stem mix balance, SSE progress bar, and stem A/B player.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/components/SingingStudioTab.tsx",
+                "responsibility": "Utilitarian Singing Studio tab (AI 翻唱 + 歌詞成曲) preserving headerH <= 64px and paired-only UXBR (<= 550 LOC)",
+                "exports": ["SingingStudioTab"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A4_I1", "source": "EXTERNAL", "target": "A41:input", "label": "Mastered Mix & Stems", "type": "input" },
+          { "id": "A4_C1", "source": "EXTERNAL", "target": "A42:control", "label": "Zero-Base64 & Auth", "type": "control" },
+          { "id": "A4_C2", "source": "EXTERNAL", "target": "A43:control", "label": "Mobile & UXBR Rules", "type": "control" },
+          { "id": "A4_M1", "source": "EXTERNAL", "target": "A41:mechanism", "label": "SQLite & BlobStore", "type": "mechanism" },
+          { "id": "A4_M2", "source": "EXTERNAL", "target": "A42:mechanism", "label": "FastAPI & FastMCP", "type": "mechanism" },
+          { "id": "A4_M3", "source": "EXTERNAL", "target": "A43:mechanism", "label": "Next.js Studio Web", "type": "mechanism" },
+          { "id": "A4_F1", "source": "A41:output", "target": "A42:input", "label": "Signed Artifact URLs", "type": "input" },
+          { "id": "A4_F2", "source": "A42:output", "target": "A43:input", "label": "SSE & API Responses", "type": "input" },
+          { "id": "A4_O1", "source": "A42:output", "target": "EXTERNAL", "label": "MCP Singing Result", "type": "output" },
+          { "id": "A4_O2", "source": "A43:output", "target": "EXTERNAL", "label": "Studio Playback View", "type": "output" }
+        ]
+      }
+    }
+  ],
+  "arrows": [
+    { "id": "AR1", "source": "EXTERNAL", "target": "A1:input", "label": "Ref Song & Voice", "type": "input" },
+    { "id": "AR2", "source": "EXTERNAL", "target": "A3:input", "label": "Lyrics & Style Tags", "type": "input" },
+    { "id": "AR3", "source": "EXTERNAL", "target": "A1:control", "label": "Consent & Key Config", "type": "control" },
+    { "id": "AR4", "source": "EXTERNAL", "target": "A2:control", "label": "Mix & No-Fallback", "type": "control" },
+    { "id": "AR5", "source": "EXTERNAL", "target": "A3:control", "label": "Song Mode & Budget", "type": "control" },
+    { "id": "AR6", "source": "EXTERNAL", "target": "A4:control", "label": "Zero-Base64 & Auth", "type": "control" },
+    { "id": "AR7", "source": "EXTERNAL", "target": "A1:mechanism", "label": "BS-RoFormer & ffmpeg", "type": "mechanism" },
+    { "id": "AR8", "source": "EXTERNAL", "target": "A2:mechanism", "label": "SoulX-SVC Satellite", "type": "mechanism" },
+    { "id": "AR9", "source": "EXTERNAL", "target": "A3:mechanism", "label": "ACE-Step-1.5 Engine", "type": "mechanism" },
+    { "id": "AR10", "source": "EXTERNAL", "target": "A4:mechanism", "label": "SQLite, Blob, WebUI", "type": "mechanism" },
+    { "id": "AR11", "source": "A3:output", "target": "A1:input", "label": "Composed Base Song", "type": "input" },
+    { "id": "AR12", "source": "A1:output", "target": "A2:input", "label": "Aligned Vocal & Inst", "type": "input" },
+    { "id": "AR13", "source": "A2:output", "target": "A4:input", "label": "Mastered Mix & Stems", "type": "input" },
+    { "id": "AR14", "source": "A3:output", "target": "A4:input", "label": "Base-Only Song WAV", "type": "input" },
+    { "id": "AR15", "source": "A4:output", "target": "EXTERNAL", "label": "Signed Mix & Stem URL", "type": "output" }
+  ]
+}

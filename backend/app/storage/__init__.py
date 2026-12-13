@@ -8,6 +8,7 @@ from app.storage.repository import (
     SQLiteVoiceRepository,
     VoiceRepository,
 )
+from app.storage.singing_repo import SingingRepository, SQLiteSingingRepository
 
 __all__ = [
     "BlobMetadata",
@@ -16,7 +17,9 @@ __all__ = [
     "JobRepository",
     "LocalBlobStore",
     "S3BlobStoreConfig",
+    "SingingRepository",
     "SQLiteJobRepository",
+    "SQLiteSingingRepository",
     "SQLiteVoiceRepository",
     "StorageBundle",
     "StorageConfig",

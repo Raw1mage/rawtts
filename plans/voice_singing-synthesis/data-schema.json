@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RawTTS Custom-Voice Singing Synthesis Data Schemas (Phase 3A & 3B)",
+  "type": "object",
+  "properties": {
+    "SingingCoverRequest": {
+      "type": "object",
+      "description": "Uploaded over multipart/form-data with explicit 100 MiB (104857600 bytes) payload cap (zero JSON Base64 bloat); dispatched to split llmserver :8110 async routes (/singing/separate/jobs -> :7736, /singing/svc/jobs -> :7737).",
+      "required": ["voice_id", "source_filename", "mime_type"],
+      "properties": {
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "tenant_id": { "type": "string", "minLength": 1, "default": "default" },
+        "source_filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "source_size_bytes": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 104857600,
+          "description": "Explicit 100 MiB upload ceiling enforced on multipart/form-data ingestion and :8110 satellite uploads."
+        },
+        "mime_type": {
+          "type": "string",
+          "enum": ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/flac", "audio/ogg"]
+        },
+        "sample_id": {
+          "type": ["string", "null"],
+          "description": "Optional explicit RawTTS voice reference sample (10-30s speech or dry singing); defaults to primary sample."
+        },
+        "checkpoint_id": {
+          "type": ["string", "null"],
+          "pattern": "^ckpt_[a-z0-9]{8,32}$",
+          "description": "Phase 3C upgrade hook for fine-tuned singing checkpoints (e.g. engine='rvc-v2'); null selects Zero-Shot SoulX-Singer-SVC."
+        },
+        "pitch_shift_mode": {
+          "type": "string",
+          "enum": ["auto", "manual"],
+          "default": "auto"
+        },
+        "semi_tone_shift": {
+          "type": "integer",
+          "minimum": -12,
+          "maximum": 12,
+          "default": 0
+        },
+        "vocal_gain_db": {
+          "type": "number",
+          "minimum": -12.0,
+          "maximum": 12.0,
+          "default": 0.0
+        },
+        "instrumental_gain_db": {
+          "type": "number",
+          "minimum": -18.0,
+          "maximum": 6.0,
+          "default": 0.0
+        },
+        "provider": {
+          "type": ["string", "null"],
+          "enum": ["http-worker", "dginfra-batch", "mock", null]
+        }
+      }
+    },
+    "SongGenerationRequest": {
+      "type": "object",
+      "required": ["voice_id", "lyrics", "style_prompt"],
+      "properties": {
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "tenant_id": { "type": "string", "minLength": 1, "default": "default" },
+        "lyrics": { "type": "string", "minLength": 4, "maxLength": 4000 },
+        "style_prompt": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "language": {
+          "type": "string",
+          "enum": ["zh-TW", "zh", "en", "zh-en"],
+          "default": "zh-TW"
+        },
+        "duration_sec": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 240,
+          "default": 90
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["voice_cloned", "base_only"],
+          "default": "voice_cloned"
+        },
+        "composer_tier": {
+          "type": "string",
+          "enum": ["2b-turbo", "xl-4b"],
+          "default": "2b-turbo",
+          "description": "2b-turbo targets split light_coexistent sidecar 127.0.0.1:7738 (ace_step, coexist_group='music') via :8110 /acestep/*; xl-4b routes via exclusive POST /train/jobs (control_auth Bearer) or dginfra-batch."
+        },
+        "sample_id": { "type": ["string", "null"] },
+        "checkpoint_id": { "type": ["string", "null"], "pattern": "^ckpt_[a-z0-9]{8,32}$" },
+        "pitch_shift_mode": { "type": "string", "enum": ["auto", "manual"], "default": "auto" },
+        "semi_tone_shift": { "type": "integer", "minimum": -12, "maximum": 12, "default": 0 },
+        "vocal_gain_db": { "type": "number", "minimum": -12.0, "maximum": 12.0, "default": 0.0 },
+        "instrumental_gain_db": { "type": "number", "minimum": -18.0, "maximum": 6.0, "default": 0.0 },
+        "seed": { "type": ["integer", "null"], "minimum": 0 },
+        "provider": {
+          "type": ["string", "null"],
+          "enum": ["http-worker", "dginfra-batch", "mock", null]
+        }
+      }
+    },
+    "SingingJob": {
+      "type": "object",
+      "required": [
+        "singing_job_id",
+        "job_id",
+        "tenant_id",
+        "voice_id",
+        "kind",
+        "mode",
+        "provider",
+        "stage",
+        "status",
+        "progress_seq",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "singing_job_id": { "type": "string", "pattern": "^sjob_[a-z0-9]{8,32}$" },
+        "job_id": { "type": "string", "minLength": 1 },
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "kind": { "type": "string", "enum": ["SINGING_COVER", "SONG_GENERATE"] },
+        "mode": { "type": "string", "enum": ["cover", "voice_cloned", "base_only"] },
+        "provider": { "type": "string", "enum": ["http-worker", "dginfra-batch", "mock"] },
+        "engine_chain": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Ordered adapters/drivers executed, e.g. ['ace_step', 'bs_roformer', 'soulx_singer', 'ffmpeg-loudnorm']."
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["queued", "composing", "separating", "aligning", "converting", "mixing", "settled"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "running", "ok", "failed", "not-run", "empty", "indeterminate"]
+        },
+        "progress_seq": { "type": "integer", "minimum": 0 },
+        "pitch_shift_applied": { "type": ["integer", "null"], "minimum": -12, "maximum": 12 },
+        "lyrics": { "type": ["string", "null"] },
+        "style_prompt": { "type": ["string", "null"] },
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "SingingArtifact": {
+      "type": "object",
+      "required": [
+        "artifact_id",
+        "singing_job_id",
+        "tenant_id",
+        "role",
+        "blob_key",
+        "sha256",
+        "size_bytes",
+        "sample_rate",
+        "channels",
+        "duration_sec",
+        "created_at"
+      ],
+      "properties": {
+        "artifact_id": { "type": "string", "pattern": "^sart_[a-z0-9]{8,32}$" },
+        "singing_job_id": { "type": "string", "pattern": "^sjob_[a-z0-9]{8,32}$" },
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "role": {
+          "type": "string",
+          "enum": ["source_song", "base_song", "raw_vocals", "instrumental", "converted_vocals", "mix"]
+        },
+        "blob_key": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "size_bytes": { "type": "integer", "minimum": 1 },
+        "sample_rate": { "type": "integer", "enum": [44100, 48000] },
+        "channels": { "type": "integer", "enum": [1, 2] },
+        "duration_sec": { "type": "number", "minimum": 0.1 },
+        "lufs_integrated": { "type": ["number", "null"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "SingingSignedResultEnvelope": {
+      "type": "object",
+      "required": ["singing_job_id", "job_id", "outcome", "status", "voice_id", "mode", "sample_rate", "duration_sec"],
+      "properties": {
+        "singing_job_id": { "type": "string", "pattern": "^sjob_[a-z0-9]{8,32}$" },
+        "job_id": { "type": "string" },
+        "outcome": { "type": "string", "enum": ["ok", "failed", "not-run", "empty", "indeterminate"] },
+        "status": { "type": "string", "enum": ["queued", "running", "ok", "failed", "not-run", "empty", "indeterminate"] },
+        "voice_id": { "type": "string" },
+        "mode": { "type": "string", "enum": ["cover", "voice_cloned", "base_only"] },
+        "mix_url": { "type": ["string", "null"] },
+        "vocals_url": { "type": ["string", "null"] },
+        "instrumental_url": { "type": ["string", "null"] },
+        "base_song_url": { "type": ["string", "null"] },
+        "sha256": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+        "sample_rate": { "type": "integer" },
+        "duration_sec": { "type": "number", "minimum": 0 },
+        "pitch_shift_applied": { "type": ["integer", "null"] }
+      }
+    },
+    "Phase3CExtensionHook": {
+      "type": "object",
+      "description": "Design-only forward compatibility contract for Phase 3C fine-tuned singing models (e.g. Applio RVC v2).",
+      "properties": {
+        "corpus_type": { "type": "string", "enum": ["speech", "singing"], "default": "speech" },
+        "checkpoint_engine": { "type": "string", "enum": ["voxcpm2", "voxcpm1.5", "rvc-v2"] }
+      }
+    }
+  }
+}

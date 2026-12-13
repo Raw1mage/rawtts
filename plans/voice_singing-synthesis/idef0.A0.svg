@@ -1,0 +1,85 @@
+<svg width="1161.9" height="1002.6" viewBox="-118.6 -131.4 1161.9 1002.6" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="black" /></marker>
+<marker id="call_arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 M 0 2 L 6 5 L 0 8" fill="none" stroke="black" stroke-width="1" /></marker>
+</defs>
+<rect x="-118.6" y="-131.4" width="1161.9" height="1002.6" fill="white" />
+<rect x="130.0" y="207.8" width="220.0" height="160.0" stroke="black" fill="white" stroke-width="1.5" data-id="A1" />
+<text x="240.0" y="247.2" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >A1</text>
+<text x="240.0" y="288.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >INGEST &amp;</text>
+<text x="240.0" y="318.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >SEPARATE</text>
+<text x="240.0" y="348.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >SONG STEMS</text>
+<rect x="534.6" y="207.8" width="220.0" height="160.0" stroke="black" fill="white" stroke-width="1.5" data-id="A2" />
+<text x="644.6" y="247.2" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >A2</text>
+<text x="644.6" y="288.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >CONVERT</text>
+<text x="644.6" y="318.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >SINGING</text>
+<text x="644.6" y="348.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >VOICE &amp; REMIX</text>
+<rect x="130.0" y="583.4" width="220.0" height="160.0" stroke="black" fill="white" stroke-width="1.5" data-id="A3" />
+<text x="240.0" y="622.8" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A3" >A3</text>
+<text x="240.0" y="664.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A3" >COMPOSE</text>
+<text x="240.0" y="694.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A3" >ORIGINAL SONG</text>
+<text x="240.0" y="724.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A3" >(PHASE 3B)</text>
+<rect x="534.6" y="583.4" width="220.0" height="160.0" stroke="black" fill="white" stroke-width="1.5" data-id="A4" />
+<text x="644.6" y="622.8" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >A4</text>
+<text x="644.6" y="664.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >PERSIST,</text>
+<text x="644.6" y="694.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >STREAM &amp;</text>
+<text x="644.6" y="724.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >EXPOSE UI/MCP</text>
+<rect x="80.0" y="90.0" width="764.6" height="771.2" stroke="black" fill="none" stroke-width="2" />
+<rect x="186.3" y="-121.4" width="552.0" height="121.4" stroke="black" fill="white" stroke-width="1.5" data-id="A0" />
+<text x="462.3" y="-86.3" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A0" >A0</text>
+<text x="462.3" y="-44.9" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A0" >RAWTTS CUSTOM-VOICE SINGING</text>
+<text x="462.3" y="-14.9" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A0" >SYNTHESIS WORKFLOW (PHASE 3A &amp; 3B)</text>
+<line x1="186.3" y1="-121.4" x2="80.0" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<line x1="738.3" y1="-121.4" x2="844.6" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<path d="M 350.0 287.8 L 534.6 287.8" stroke="black" stroke-width="1.2" data-arrow-id="AR12" data-waypoints="350.0,287.8 534.6,287.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 350.0 690.1 L 534.6 690.1" stroke="black" stroke-width="1.2" data-arrow-id="AR14" data-waypoints="350.0,690.1 534.6,690.1" marker-end="url(#arrow)" fill="none" />
+<path d="M 754.6 287.8 L 784.6 287.8 Q 794.6 287.8 794.6 297.8 L 794.6 465.6 Q 794.6 475.6 784.6 475.6 L 452.3 475.6 Q 442.3 475.6 442.3 485.6 L 442.3 626.7 Q 442.3 636.7 452.3 636.7 L 534.6 636.7" stroke="black" stroke-width="1.2" data-arrow-id="AR13" data-waypoints="754.6,287.8 794.6,287.8 794.6,475.6 442.3,475.6 442.3,636.7 534.6,636.7" marker-end="url(#arrow)" fill="none" />
+<path d="M 30.0 261.1 L 130.0 261.1" stroke="black" stroke-width="1.2" data-arrow-id="AR1" data-waypoints="30.0,261.1 130.0,261.1" marker-end="url(#arrow)" fill="none" />
+<path d="M 30.0 663.4 L 130.0 663.4" stroke="black" stroke-width="1.2" data-arrow-id="AR2" data-waypoints="30.0,663.4 130.0,663.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 240.0 172.0 L 240.0 207.8" stroke="black" stroke-width="1.2" data-arrow-id="AR3" data-waypoints="240.0,172.0 240.0,207.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 644.6 172.0 L 644.6 207.8" stroke="black" stroke-width="1.2" data-arrow-id="AR4" data-waypoints="644.6,172.0 644.6,207.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 240.0 547.6 L 240.0 583.4" stroke="black" stroke-width="1.2" data-arrow-id="AR5" data-waypoints="240.0,547.6 240.0,583.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 644.6 547.6 L 644.6 583.4" stroke="black" stroke-width="1.2" data-arrow-id="AR6" data-waypoints="644.6,547.6 644.6,583.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 240.0 403.6 L 240.0 367.8" stroke="black" stroke-width="1.2" data-arrow-id="AR7" data-waypoints="240.0,403.6 240.0,367.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 644.6 403.6 L 644.6 367.8" stroke="black" stroke-width="1.2" data-arrow-id="AR8" data-waypoints="644.6,403.6 644.6,367.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 240.0 779.2 L 240.0 743.4" stroke="black" stroke-width="1.2" data-arrow-id="AR9" data-waypoints="240.0,779.2 240.0,743.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 644.6 779.2 L 644.6 743.4" stroke="black" stroke-width="1.2" data-arrow-id="AR10" data-waypoints="644.6,779.2 644.6,743.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 754.6 663.4 L 894.6 663.4" stroke="black" stroke-width="1.2" data-arrow-id="AR15" data-waypoints="754.6,663.4 894.6,663.4" marker-end="url(#arrow)" fill="none" />
+<line x1="350.0" y1="636.7" x2="380.0" y2="636.7" stroke="black" stroke-width="1.5" data-flying-arrow="AR11" />
+<line x1="100.0" y1="314.5" x2="130.0" y2="314.5" stroke="black" stroke-width="1.5" data-flying-arrow="AR11" marker-end="url(#arrow)" />
+<text x="240.0" y="128.3" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR3">Consent &amp;</text>
+<text x="240.0" y="159.1" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR3">Key Config</text>
+<text x="644.6" y="128.3" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR4">Mix &amp;</text>
+<text x="644.6" y="159.1" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR4">No-Fallback</text>
+<text x="240.0" y="503.9" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR5">Song Mode</text>
+<text x="240.0" y="534.7" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR5">&amp; Budget</text>
+<text x="644.6" y="503.9" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR6">Zero-Base64</text>
+<text x="644.6" y="534.7" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR6">&amp; Auth</text>
+<text x="240.0" y="433.6" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR7">BS-RoFormer</text>
+<text x="240.0" y="464.5" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR7">&amp; ffmpeg</text>
+<text x="644.6" y="433.6" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR8">SoulX-SVC</text>
+<text x="644.6" y="464.5" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR8">Satellite</text>
+<text x="240.0" y="809.2" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR9">ACE-Step-1.5</text>
+<text x="240.0" y="840.1" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR9">Engine</text>
+<text x="644.6" y="809.2" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR10">SQLite,</text>
+<text x="644.6" y="840.1" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR10">Blob, WebUI</text>
+<text x="442.3" y="279.2" font-size="24" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR12">Aligned</text>
+<text x="442.3" y="308.4" font-size="24" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR12">Vocal &amp; Inst</text>
+<text x="442.3" y="718.1" font-size="24" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR14">Base-Only</text>
+<text x="442.3" y="748.9" font-size="24" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR14">Song WAV</text>
+<text x="511.4" y="435.0" font-size="22" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR13">Mastered</text>
+<text x="511.4" y="463.3" font-size="22" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR13">Mix &amp; Stems</text>
+<text x="26.0" y="250.9" font-size="24" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR1">Ref Song</text>
+<text x="26.0" y="280.9" font-size="24" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR1">&amp; Voice</text>
+<text x="26.0" y="653.2" font-size="24" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR2">Lyrics &amp;</text>
+<text x="26.0" y="683.2" font-size="24" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR2">Style Tags</text>
+<text x="898.6" y="653.2" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR15">Signed Mix</text>
+<text x="898.6" y="683.2" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR15">&amp; Stem URL</text>
+<path d="M 380.00 636.73 C 377.43 636.73 375.33 592.05 375.33 537.43" stroke="black" stroke-width="0.6" class="flying-label-leader" fill="none" />
+<text x="324.0" y="438.0" font-size="24" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" text-anchor="start" >A3-A1</text>
+<text x="324.0" y="468.9" font-size="24" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" text-anchor="start" >Composed</text>
+<text x="324.0" y="499.7" font-size="24" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" text-anchor="start" >Base</text>
+<text x="324.0" y="530.6" font-size="24" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" text-anchor="start" >Song</text>
+<path d="M 100.00 314.47 C 84.04 314.47 84.04 336.94 68.09 336.94" stroke="black" stroke-width="0.6" class="flying-label-leader" fill="none" />
+<text x="1.4" y="360.9" font-size="24" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" text-anchor="start" >A3-A1</text>
+</svg>

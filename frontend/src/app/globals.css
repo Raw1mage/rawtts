@@ -650,6 +650,8 @@ button:disabled {
   display: inline-flex;
   border: 1px solid var(--border);
   background: var(--surface-2);
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .workspace-switch-btn {

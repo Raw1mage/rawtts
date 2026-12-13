@@ -1,0 +1,165 @@
+[
+  {
+    "id": "TV-01",
+    "category": "phase3a_cover_happy_path",
+    "description": "Valid authorized song upload with consented voice runs MockSeparatorProvider -> MockSingingProvider -> ffmpeg -14 LUFS 48kHz remix, emits monotonic SSE progress_seq, and persists signed mix/vocals/instrumental blobs with verified SHA-256",
+    "input": {
+      "voice_consented": true,
+      "song_duration_sec": 30.0,
+      "mime_type": "audio/wav",
+      "pitch_shift_mode": "auto",
+      "vocal_gain_db": 1.0,
+      "instrumental_gain_db": -1.0,
+      "provider": "mock"
+    },
+    "expected": {
+      "http_status": 202,
+      "final_status": "ok",
+      "final_outcome": "ok",
+      "stages_seen_in_order": ["queued", "separating", "converting", "mixing", "settled"],
+      "progress_seq_strictly_increasing": true,
+      "artifacts_present": ["source_song", "raw_vocals", "instrumental", "converted_vocals", "mix"],
+      "mix_sample_rate": 48000,
+      "sha256_verified": true,
+      "zero_base64_in_payload": true
+    }
+  },
+  {
+    "id": "TV-02",
+    "category": "phase3a_consent_hard_gate",
+    "description": "Singing cover request for a voice lacking verified spoken consent fails fast with HTTP 409 CONSENT_MISSING before invoking any GPU separator or SVC provider",
+    "input": {
+      "voice_consented": false,
+      "song_duration_sec": 20.0,
+      "mime_type": "audio/wav",
+      "provider": "mock"
+    },
+    "expected": {
+      "http_status": 409,
+      "error_code": "CONSENT_MISSING",
+      "outcome": "not-run",
+      "separator_called": false,
+      "svc_called": false,
+      "db_singing_jobs_created": 0
+    }
+  },
+  {
+    "id": "TV-03",
+    "category": "phase3a_pure_instrumental_empty",
+    "description": "Pure instrumental upload (no detectable vocal energy after BS-RoFormer separation) settles cleanly as outcome=empty with SINGING_NO_VOCALS_DETECTED rather than failing or hallucinating singing",
+    "input": {
+      "voice_consented": true,
+      "song_duration_sec": 25.0,
+      "vocal_stem_rms_dbfs": -75.0,
+      "provider": "mock"
+    },
+    "expected": {
+      "http_status": 202,
+      "final_status": "empty",
+      "final_outcome": "empty",
+      "error_code": "SINGING_NO_VOCALS_DETECTED",
+      "svc_called": false,
+      "mix_url": null
+    }
+  },
+  {
+    "id": "TV-04",
+    "category": "phase3a_negative_upload_and_key_bounds",
+    "description": "Invalid MIME type, oversized song (> 100 MiB), out-of-range pitch shift (semi_tone_shift=15), or missing voice reference sample fails fast with 400/413/422 and zero BlobStore writes",
+    "input": {
+      "cases": [
+        { "mime_type": "application/pdf", "expected_http": 400, "expected_code": "SINGING_UNSUPPORTED_MEDIA" },
+        { "size_bytes": 120000000, "expected_http": 413, "expected_code": "SINGING_FILE_TOO_LARGE" },
+        { "semi_tone_shift": 15, "expected_http": 422, "expected_code": "INVALID_PITCH_SHIFT" }
+      ]
+    },
+    "expected": {
+      "all_rejected_fail_fast": true,
+      "blob_writes": 0
+    }
+  },
+  {
+    "id": "TV-05",
+    "category": "phase3b_song_base_only_mode",
+    "description": "Original song generation with mode=base_only runs ACE-Step composer only, skips BS-RoFormer and SoulX-Singer-SVC, persists base_song.wav, and returns signed base_song_url",
+    "input": {
+      "voice_consented": true,
+      "lyrics": "[verse]\n台北的夜晚微風吹過\n[chorus]\n我們一起唱著自由的歌",
+      "style_prompt": "Taiwanese Mandarin pop ballad, warm piano and acoustic guitar, 88 BPM",
+      "duration_sec": 45,
+      "mode": "base_only",
+      "provider": "mock"
+    },
+    "expected": {
+      "http_status": 202,
+      "final_status": "ok",
+      "final_outcome": "ok",
+      "composer_called": true,
+      "separator_called": false,
+      "svc_called": false,
+      "base_song_url_present": true,
+      "mix_url": null
+    }
+  },
+  {
+    "id": "TV-06",
+    "category": "phase3b_song_voice_cloned_two_stage",
+    "description": "Original song generation with mode=voice_cloned runs ACE-Step -> BS-RoFormer -> SoulX-Singer-SVC -> ffmpeg -14 LUFS remix with strictly monotonic progress_seq and returns all 4 signed artifact URLs",
+    "input": {
+      "voice_consented": true,
+      "lyrics": "[verse]\n霓虹燈下走過忠孝東路\n[chorus]\n用我的聲音唱出明天的光",
+      "style_prompt": "Mandopop indie rock, clean electric guitar, 102 BPM",
+      "duration_sec": 60,
+      "mode": "voice_cloned",
+      "composer_tier": "2b-turbo",
+      "provider": "mock"
+    },
+    "expected": {
+      "http_status": 202,
+      "final_status": "ok",
+      "final_outcome": "ok",
+      "stages_seen_in_order": ["queued", "composing", "separating", "converting", "mixing", "settled"],
+      "progress_seq_strictly_increasing": true,
+      "artifacts_present": ["base_song", "raw_vocals", "instrumental", "converted_vocals", "mix"],
+      "all_signed_urls_present": ["mix_url", "vocals_url", "instrumental_url", "base_song_url"],
+      "mix_sample_rate": 48000
+    }
+  },
+  {
+    "id": "TV-07",
+    "category": "no_silent_fallback_and_vram_busy_taxonomy",
+    "description": "When llmserver :8110 / gpu_control.rs returns 409 WORKLOAD_INFLIGHT (active voxcpm :7735 or singing sidecar :7736/:7737/:7738) or 503 VRAM busy or async poll timeout, RawTTS surfaces SINGING_GPU_BUSY or settles indeterminate without silently falling back to MockProvider or evicting pin_on_start models (llamacpp_qwen3vl_8b, cosyvoice2)",
+    "input": {
+      "provider": "http-worker",
+      "upstream_conflict_cases": [
+        { "http_status": 409, "error_code": "WORKLOAD_INFLIGHT" },
+        { "http_status": 503, "error_code": "SINGING_VRAM_BUSY" }
+      ],
+      "timeout_case": true
+    },
+    "expected": {
+      "fallback_to_mock": false,
+      "busy_mapped_code": "SINGING_GPU_BUSY",
+      "busy_outcome": "failed",
+      "timeout_outcome": "indeterminate",
+      "pinned_models_evicted": false
+    }
+  },
+  {
+    "id": "TV-08",
+    "category": "mcp_zero_base64_and_phase3c_hook_guard",
+    "description": "MCP tools tts_sing_cover and tts_compose_song return signed /blobs/{token} URLs with SHA-256 and zero Base64 audio; requesting an unimplemented Phase 3C checkpoint engine (rvc-v2) fails loudly with SINGING_ENGINE_NOT_IMPLEMENTED (501)",
+    "input": {
+      "mcp_tool": "tts_compose_song",
+      "voice_id": "voice_test_01",
+      "mode": "voice_cloned",
+      "phase3c_checkpoint_engine": "rvc-v2"
+    },
+    "expected": {
+      "mcp_contains_base64_blob": false,
+      "mcp_returns_signed_urls": true,
+      "phase3c_unimplemented_http": 501,
+      "phase3c_unimplemented_code": "SINGING_ENGINE_NOT_IMPLEMENTED"
+    }
+  }
+]

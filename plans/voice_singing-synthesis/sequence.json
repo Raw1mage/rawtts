@@ -1,0 +1,75 @@
+[
+  {
+    "title": "SEQ-1: Phase 3A — Zero-Shot AI Singing Cover (BS-RoFormer + SoulX-Singer-SVC + ffmpeg -14 LUFS Remix)",
+    "participants": [
+      "Operator",
+      "SingingStudioUI",
+      "SingingRouter",
+      "SingingCoverFacade",
+      "SeparatorRouter",
+      "SingingProviderRouter",
+      "StemRemixMaster",
+      "BlobStore",
+      "SingingRepo"
+    ],
+    "messages": [
+      { "from": "Operator", "to": "SingingStudioUI", "label": "Upload reference song + choose RawTTS voice + key shift" },
+      { "from": "SingingStudioUI", "to": "SingingRouter", "label": "POST /api/voices/{id}/singing-covers (multipart)" },
+      { "from": "SingingRouter", "to": "SingingCoverFacade", "label": "Validate MIME/size/duration + spoken-consent gate (CONSENT_MISSING on fail)" },
+      { "from": "SingingCoverFacade", "to": "BlobStore", "label": "Persist immutable source_song under singing/{sjob_id}/source.*" },
+      { "from": "SingingCoverFacade", "to": "SingingRepo", "label": "Insert singing_jobs (SINGING_COVER, queued, progress_seq=0)" },
+      { "from": "SingingRouter", "to": "SingingStudioUI", "label": "202 Accepted { singing_job_id, job_id, stage: queued, progress_seq: 0 }" },
+      { "from": "SingingCoverFacade", "to": "SeparatorRouter", "label": "Emit SSE stage=separating -> :8110 POST /singing/separate/jobs (multipart <= 100 MiB -> :7736 bs_roformer, no global gpu_lock)" },
+      { "from": "SeparatorRouter", "to": "SingingCoverFacade", "label": "Poll /singing/separate/jobs/{id} & download /result -> dry vocal + instrumental WAV (or empty if no vocals)" },
+      { "from": "SingingCoverFacade", "to": "SingingProviderRouter", "label": "Emit SSE stage=converting -> :8110 POST /singing/svc/jobs (multipart <= 100 MiB -> :7737 soulx_singer, pin_on_start protected)" },
+      { "from": "SingingProviderRouter", "to": "SingingCoverFacade", "label": "Poll /singing/svc/jobs/{id} & download /result -> 48kHz converted_vocals WAV (verified PCM header)" },
+      { "from": "SingingCoverFacade", "to": "StemRemixMaster", "label": "Emit SSE stage=mixing -> ffmpeg remix + -14 LUFS loudnorm 48kHz WAV" },
+      { "from": "StemRemixMaster", "to": "BlobStore", "label": "Persist mix.wav, vocals.wav, instrumental.wav + SHA-256 digests" },
+      { "from": "SingingCoverFacade", "to": "SingingRepo", "label": "Insert singing_artifacts rows + settle singing_jobs status=ok" },
+      { "from": "SingingCoverFacade", "to": "SingingStudioUI", "label": "Emit SSE stage=settled status=ok with signed mix_url/vocals_url/instrumental_url" }
+    ]
+  },
+  {
+    "title": "SEQ-2: Phase 3B — Original Lyrics-to-Song with Two-Stage Custom Voice Swap (ACE-Step-1.5 -> Phase 3A Pipeline)",
+    "participants": [
+      "Operator",
+      "SingingStudioUI",
+      "SingingRouter",
+      "SongGenerationFacade",
+      "ComposerRouter",
+      "SongVoiceSwapBridge",
+      "SingingCoverFacade",
+      "BlobStore",
+      "SingingRepo"
+    ],
+    "messages": [
+      { "from": "Operator", "to": "SingingStudioUI", "label": "Enter zh-TW/EN lyrics + style tags + mode (voice_cloned | base_only)" },
+      { "from": "SingingStudioUI", "to": "SingingRouter", "label": "POST /api/voices/{id}/song-generations (JSON)" },
+      { "from": "SingingRouter", "to": "SongGenerationFacade", "label": "Validate lyrics/style/duration + consent gate (if voice_cloned)" },
+      { "from": "SongGenerationFacade", "to": "SingingRepo", "label": "Insert singing_jobs (SONG_GENERATE, queued, progress_seq=0)" },
+      { "from": "SingingRouter", "to": "SingingStudioUI", "label": "202 Accepted { singing_job_id, job_id, mode, stage: queued }" },
+      { "from": "SongGenerationFacade", "to": "ComposerRouter", "label": "Emit SSE stage=composing -> :8110 POST /acestep/release_task -> /query_result -> /v1/audio (:7738 ace_step 2B Turbo, or POST /train/jobs for XL 4B)" },
+      { "from": "ComposerRouter", "to": "BlobStore", "label": "Persist immutable base_song.wav + SHA-256" },
+      { "from": "SongGenerationFacade", "to": "SongVoiceSwapBridge", "label": "Branch on mode: base_only -> settle immediately; voice_cloned -> hand off base_song" },
+      { "from": "SongVoiceSwapBridge", "to": "SingingCoverFacade", "label": "Run split :7736 bs_roformer -> :7737 soulx_singer -> ffmpeg remix with continuous progress_seq" },
+      { "from": "SingingCoverFacade", "to": "SingingRepo", "label": "Record mix/vocals/instrumental artifacts + settle status=ok" },
+      { "from": "SongGenerationFacade", "to": "SingingStudioUI", "label": "Emit SSE stage=settled with signed mix_url, vocals_url, instrumental_url, base_song_url" }
+    ]
+  },
+  {
+    "title": "SEQ-3: Zero-Base64 MCP Singing Invocation (tts_sing_cover / tts_compose_song)",
+    "participants": [
+      "MCPClient",
+      "FastMCPServer",
+      "SingingCoverFacade",
+      "SongGenerationFacade",
+      "BlobStore"
+    ],
+    "messages": [
+      { "from": "MCPClient", "to": "FastMCPServer", "label": "POST /mcp tools/call tts_compose_song { voice_id, lyrics, style_prompt, mode }" },
+      { "from": "FastMCPServer", "to": "SongGenerationFacade", "label": "Execute consent-gated composition + optional voice swap" },
+      { "from": "SongGenerationFacade", "to": "BlobStore", "label": "Mint HMAC-signed /blobs/{token} URLs for mix, vocals, instrumental, base_song" },
+      { "from": "FastMCPServer", "to": "MCPClient", "label": "Return SingingSignedResultEnvelope (signed URLs, sha256, sample_rate, duration_sec — ZERO Base64)" }
+    ]
+  }
+]

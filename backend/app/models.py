@@ -42,12 +42,14 @@ class InviteStatus(StrEnum):
 
 
 class JobKind(StrEnum):
-    """Synthesis / corpus / training job kinds."""
+    """Synthesis / corpus / training / singing job kinds."""
 
     SINGLE = "single"
     DECK_BATCH = "deck_batch"
     CORPUS_PREP = "corpus_prep"
     LORA_TRAIN = "lora_train"
+    SINGING_COVER = "SINGING_COVER"
+    SONG_GENERATE = "SONG_GENERATE"
 
 
 class SampleReviewStatus(StrEnum):
@@ -209,6 +211,7 @@ class LongAudioImport(BaseModel):
     approved_clips: int = Field(default=0, ge=0)
     rejected_clips: int = Field(default=0, ge=0)
     status: JobStatus = JobStatus.QUEUED
+    corpus_type: str = Field(default="speech", pattern=r"^(speech|singing)$")
     error_code: str | None = None
     error_message: str | None = None
     created_at: datetime = Field(default_factory=utc_now)
@@ -237,6 +240,7 @@ class CorpusSnapshot(BaseModel):
     manifest_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     exporters: CorpusSnapshotExporters
     status: CorpusSnapshotStatus = CorpusSnapshotStatus.READY
+    corpus_type: str = Field(default="speech", pattern=r"^(speech|singing)$")
     created_at: datetime = Field(default_factory=utc_now)
 
 
@@ -260,11 +264,57 @@ class VoiceCheckpoint(BaseModel):
     voice_id: str = Field(pattern=r"^voice_[a-z0-9_-]{3,48}$")
     job_id: str = Field(min_length=1)
     snapshot_id: str = Field(pattern=r"^snap_[a-z0-9]{8,32}$")
-    engine: str = Field(pattern=r"^(voxcpm2|voxcpm1\.5)$")
+    engine: str = Field(pattern=r"^(voxcpm2|voxcpm1\.5|rvc-v2)$")
     base_model_id: str = Field(min_length=1)
     artifact_key: str = Field(min_length=1)
     artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     artifact_size_bytes: int = Field(ge=1)
     metrics: VoiceCheckpointMetrics
     is_active: bool = False
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class SingingJob(BaseModel):
+    """Phase 3A/3B custom-voice singing cover or original song generation job."""
+
+    singing_job_id: str = Field(pattern=r"^sjob_[a-z0-9]{8,32}$")
+    job_id: str = Field(min_length=1)
+    tenant_id: str = Field(min_length=1)
+    voice_id: str = Field(pattern=r"^voice_[a-z0-9_-]{3,48}$")
+    kind: JobKind
+    mode: str = Field(pattern=r"^(cover|voice_cloned|base_only)$")
+    provider: ProviderName
+    engine_chain: list[str] = Field(default_factory=list)
+    stage: str = Field(
+        default="queued",
+        pattern=r"^(queued|composing|separating|aligning|converting|mixing|settled)$",
+    )
+    status: JobStatus = JobStatus.QUEUED
+    progress_seq: int = Field(default=0, ge=0)
+    pitch_shift_applied: int | None = Field(default=None, ge=-12, le=12)
+    lyrics: str | None = None
+    style_prompt: str | None = None
+    params_json: dict[str, object] = Field(default_factory=dict)
+    error_code: str | None = None
+    error_message: str | None = None
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
+class SingingArtifact(BaseModel):
+    """Immutable audio stem or mastered mix persisted in BlobStore for a SingingJob."""
+
+    artifact_id: str = Field(pattern=r"^sart_[a-z0-9]{8,32}$")
+    singing_job_id: str = Field(pattern=r"^sjob_[a-z0-9]{8,32}$")
+    tenant_id: str = Field(min_length=1)
+    role: str = Field(
+        pattern=r"^(source_song|base_song|raw_vocals|instrumental|converted_vocals|mix)$"
+    )
+    blob_key: str = Field(min_length=1)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    size_bytes: int = Field(ge=1)
+    sample_rate: int = Field(ge=8000)
+    channels: int = Field(ge=1, le=2)
+    duration_sec: float = Field(ge=0.0)
+    lufs_integrated: float | None = None
     created_at: datetime = Field(default_factory=utc_now)

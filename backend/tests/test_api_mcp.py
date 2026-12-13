@@ -312,6 +312,7 @@ async def test_mcp_streamable_http_tools_end_to_end(tmp_path: Path) -> None:
                 "tts_synthesize_deck",
                 "tts_job_status",
                 "tts_pronunciation_dict",
+                "tts_sing_cover",
             }
 
             async def call_tool(req_id: int, name: str, arguments: dict) -> dict:
@@ -478,4 +479,4 @@ async def test_open_mode_without_api_token_allows_unauthenticated_access(
                 json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
             )
             assert listed.status_code == 200, listed.text
-            assert len(listed.json()["result"]["tools"]) == 5
+            assert len(listed.json()["result"]["tools"]) == 6

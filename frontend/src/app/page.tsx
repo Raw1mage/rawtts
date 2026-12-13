@@ -8,6 +8,7 @@ import { StudioHeader } from "@/components/StudioHeader";
 import { CreateVoiceModal } from "@/components/StudioModals";
 import { DirectSampleModal } from "@/components/DirectSampleModal";
 import { CorpusWorkbenchTab } from "@/components/CorpusWorkbenchTab";
+import { SingingStudioTab } from "@/components/SingingStudioTab";
 import { TrainingPanel } from "@/components/TrainingPanel";
 import { VoiceTable } from "@/components/VoiceTable";
 import {
@@ -60,7 +61,9 @@ export default function StudioPage() {
   const [loadingVoices, setLoadingVoices] = useState(false);
 
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
-  const [workspaceTab, setWorkspaceTab] = useState<"voices" | "corpus" | "training">("voices");
+  const [workspaceTab, setWorkspaceTab] = useState<
+    "voices" | "corpus" | "training" | "singing"
+  >("voices");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [requestedCheckpoint, setRequestedCheckpoint] = useState<{
     voiceId: string;
@@ -289,6 +292,15 @@ export default function StudioPage() {
                 >
                   模型訓練
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workspaceTab === "singing"}
+                  className={`workspace-switch-btn ${workspaceTab === "singing" ? "is-active" : ""}`}
+                  onClick={() => setWorkspaceTab("singing")}
+                >
+                  AI 翻唱
+                </button>
               </div>
               {workspaceTab === "voices" && (
                 <>
@@ -343,6 +355,10 @@ export default function StudioPage() {
                 setSelectedVoiceId(voice.voice_id);
                 setWorkspaceTab("training");
               }}
+              onOpenSinging={(voice) => {
+                setSelectedVoiceId(voice.voice_id);
+                setWorkspaceTab("singing");
+              }}
               onPublishVoice={(voice) => void handlePublish(voice)}
               onDeleteVoice={(voice) => void handleDelete(voice)}
             />
@@ -355,7 +371,7 @@ export default function StudioPage() {
               onSelectVoiceId={setSelectedVoiceId}
               onNotify={notify}
             />
-          ) : (
+          ) : workspaceTab === "training" ? (
             <TrainingPanel
               voices={voices}
               selectedVoiceId={selectedVoiceId}
@@ -373,6 +389,14 @@ export default function StudioPage() {
                 setRequestedCheckpoint({ voiceId, checkpointId, engine });
                 setDrawerOpen(true);
               }}
+              onNotify={notify}
+            />
+          ) : (
+            <SingingStudioTab
+              voices={voices}
+              selectedVoiceId={selectedVoiceId}
+              tenantId={tenantId}
+              onSelectVoiceId={setSelectedVoiceId}
               onNotify={notify}
             />
           )}

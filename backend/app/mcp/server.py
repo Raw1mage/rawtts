@@ -9,6 +9,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 
 from app.errors import ErrorCode, RawTTSError
+from app.mcp.singing_tools import register_singing_mcp_tools
 from app.models import ProviderName, VoiceStatus
 from app.storage import JobRepository, VoiceRepository
 from app.synthesis.deck_batch import SlideInput
@@ -304,6 +305,8 @@ def create_mcp_server(
     job_repo: JobRepository,
     default_tenant: str = "default",
     streamable_http_path: str = "/mcp",
+    singing_cover_facade: Any | None = None,
+    blob_store: Any | None = None,
 ) -> tuple[MCPServer, Starlette]:
     """Create a fresh MCPServer instance with tools registered and return its HTTP sub-app."""
     server = MCPServer(
@@ -318,6 +321,13 @@ def create_mcp_server(
         job_repo=job_repo,
         default_tenant=default_tenant,
     )
+    if singing_cover_facade is not None and blob_store is not None:
+        register_singing_mcp_tools(
+            server,
+            cover_facade=singing_cover_facade,
+            blob_store=blob_store,
+            default_tenant=default_tenant,
+        )
     http_app = server.streamable_http_app(
         streamable_http_path=streamable_http_path,
         json_response=True,

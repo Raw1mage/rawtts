@@ -12,6 +12,7 @@ interface VoiceTableProps {
   onOpenSample: (voice: VoiceProfile) => void;
   onOpenCorpus: (voice: VoiceProfile) => void;
   onOpenTraining: (voice: VoiceProfile) => void;
+  onOpenSinging: (voice: VoiceProfile) => void;
   onPublishVoice: (voice: VoiceProfile) => void;
   onDeleteVoice: (voice: VoiceProfile) => void;
 }
@@ -31,6 +32,7 @@ export function VoiceTable({
   onOpenSample,
   onOpenCorpus,
   onOpenTraining,
+  onOpenSinging,
   onPublishVoice,
   onDeleteVoice,
 }: VoiceTableProps) {
@@ -212,6 +214,16 @@ export function VoiceTable({
                           }}
                         >
                           模型訓練與權重
+                        </button>
+                        <button
+                          type="button"
+                          className="overflow-item"
+                          onClick={(e) => {
+                            closeMenuFromChild(e);
+                            onOpenSinging(v);
+                          }}
+                        >
+                          AI 翻唱
                         </button>
                         <button
                           type="button"

@@ -1,0 +1,208 @@
+[
+  {
+    "StepNumber": 0,
+    "ModuleRef": "A11",
+    "StepType": "initial",
+    "StepAction": "IDLE: await singing request",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [4],
+    "LinkOutputNumber": [1],
+    "LinkOutputType": "track",
+    "Condition": ["singing_req_received"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 1,
+    "ModuleRef": "A11",
+    "StepType": "normal",
+    "StepAction": "GATE_AUTH: consent & input check",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [0],
+    "LinkOutputNumber": [2, 4],
+    "LinkOutputType": "divergence_or",
+    "Condition": ["req_authorized", "NOT req_authorized"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 2,
+    "ModuleRef": "A3",
+    "StepType": "sub_grafcet",
+    "StepAction": "COMPOSE_STAGE: ACE-Step song (G2)",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [1],
+    "LinkOutputNumber": [3],
+    "LinkOutputType": "track",
+    "Condition": ["X24"],
+    "SubGrafcet": [
+      {
+        "StepNumber": 20,
+        "ModuleRef": "A31",
+        "StepType": "initial",
+        "StepAction": "",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [24],
+        "LinkOutputNumber": [21],
+        "LinkOutputType": "track",
+        "Condition": ["X2"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 21,
+        "ModuleRef": "A31",
+        "StepType": "normal",
+        "StepAction": "CHECK_KIND: song_generate or cover",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [20],
+        "LinkOutputNumber": [22, 24],
+        "LinkOutputType": "divergence_or",
+        "Condition": ["is_song_generate", "NOT is_song_generate"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 22,
+        "ModuleRef": "A32",
+        "StepType": "normal",
+        "StepAction": "ACE_STEP: compose base song",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [21],
+        "LinkOutputNumber": [23],
+        "LinkOutputType": "track",
+        "Condition": ["compose_settled"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 23,
+        "ModuleRef": "A33",
+        "StepType": "normal",
+        "StepAction": "STORE_BASE: persist base_song WAV",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [22],
+        "LinkOutputNumber": [24],
+        "LinkOutputType": "track",
+        "Condition": ["=1"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 24,
+        "ModuleRef": "A33",
+        "StepType": "normal",
+        "StepAction": "G2_DONE: hand off source audio",
+        "LinkInputType": ["convergence_or"],
+        "LinkInputNumber": [21, 23],
+        "LinkOutputNumber": [20],
+        "LinkOutputType": "track",
+        "Condition": ["NOT X2"],
+        "SubGrafcet": []
+      }
+    ]
+  },
+  {
+    "StepNumber": 3,
+    "ModuleRef": "A2",
+    "StepType": "sub_grafcet",
+    "StepAction": "SVC_STAGE: separate, swap, mix (G3)",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [2],
+    "LinkOutputNumber": [4],
+    "LinkOutputType": "track",
+    "Condition": ["X36"],
+    "SubGrafcet": [
+      {
+        "StepNumber": 30,
+        "ModuleRef": "A12",
+        "StepType": "initial",
+        "StepAction": "",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [36],
+        "LinkOutputNumber": [31],
+        "LinkOutputType": "track",
+        "Condition": ["X3"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 31,
+        "ModuleRef": "A12",
+        "StepType": "normal",
+        "StepAction": "SEPARATE_CHECK: BS-RoFormer & mode",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [30],
+        "LinkOutputNumber": [32, 36],
+        "LinkOutputType": "divergence_or",
+        "Condition": ["swap_vocals_ready", "NOT swap_vocals_ready"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 32,
+        "ModuleRef": "A13",
+        "StepType": "normal",
+        "StepAction": "ALIGN_PITCH: auto or manual shift",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [31],
+        "LinkOutputNumber": [33],
+        "LinkOutputType": "track",
+        "Condition": ["pitch_aligned"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 33,
+        "ModuleRef": "A22",
+        "StepType": "normal",
+        "StepAction": "SOULX_SVC: zero-shot vocal swap",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [32],
+        "LinkOutputNumber": [34],
+        "LinkOutputType": "track",
+        "Condition": ["svc_settled"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 34,
+        "ModuleRef": "A23",
+        "StepType": "normal",
+        "StepAction": "FFMPEG_MIX: -14 LUFS 48k master",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [33],
+        "LinkOutputNumber": [35],
+        "LinkOutputType": "track",
+        "Condition": ["mix_mastered"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 35,
+        "ModuleRef": "A41",
+        "StepType": "normal",
+        "StepAction": "PERSIST_BLOB: SHA-256 & signed URL",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [34],
+        "LinkOutputNumber": [36],
+        "LinkOutputType": "track",
+        "Condition": ["=1"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 36,
+        "ModuleRef": "A41",
+        "StepType": "normal",
+        "StepAction": "G3_DONE: emit singing outcome",
+        "LinkInputType": ["convergence_or"],
+        "LinkInputNumber": [31, 35],
+        "LinkOutputNumber": [30],
+        "LinkOutputType": "track",
+        "Condition": ["NOT X3"],
+        "SubGrafcet": []
+      }
+    ]
+  },
+  {
+    "StepNumber": 4,
+    "ModuleRef": "A42",
+    "StepType": "normal",
+    "StepAction": "SETTLED: publish SSE & signed URLs",
+    "LinkInputType": ["convergence_or"],
+    "LinkInputNumber": [1, 3],
+    "LinkOutputNumber": [0],
+    "LinkOutputType": "track",
+    "Condition": ["=1"],
+    "SubGrafcet": []
+  }
+]

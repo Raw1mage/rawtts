@@ -17,6 +17,9 @@ import type {
   ProviderName,
   PublishVoiceResponse,
   ReviewStatus,
+  SingingCoverListResponse,
+  SingingCoverStartResponse,
+  SingingJobRecord,
   SynthesisDeckResponse,
   SynthesisEngine,
   SynthesisSingleResponse,
@@ -626,6 +629,10 @@ export function getTrainingJobEventsUrl(jobId: string): string {
   return resolveBlobUrl(`/api/jobs/${encodeURIComponent(jobId)}/events`);
 }
 
+export function getJobEventsUrl(jobId: string): string {
+  return getTrainingJobEventsUrl(jobId);
+}
+
 export function startTrainingJob(
   tenantId: string,
   voiceId: string,
@@ -707,5 +714,40 @@ export function deleteVoiceCheckpoint(
       method: "DELETE",
       tenantId,
     },
+  );
+}
+
+export function createSingingCover(
+  tenantId: string,
+  voiceId: string,
+  formData: FormData,
+): Promise<SingingCoverStartResponse> {
+  return requestJson<SingingCoverStartResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/singing-covers`,
+    {
+      method: "POST",
+      tenantId,
+      formData,
+    },
+  );
+}
+
+export function listSingingCovers(
+  tenantId: string,
+  voiceId: string,
+): Promise<SingingCoverListResponse> {
+  return requestJson<SingingCoverListResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/singing-covers`,
+    { tenantId },
+  );
+}
+
+export function getSingingJob(
+  tenantId: string,
+  singingJobId: string,
+): Promise<SingingJobRecord> {
+  return requestJson<SingingJobRecord>(
+    `/api/singing-jobs/${encodeURIComponent(singingJobId)}`,
+    { tenantId },
   );
 }

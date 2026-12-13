@@ -28,6 +28,13 @@ from app.corpus.slicer import SpeechSlicer, VadSpeechSlicer
 from app.errors import RawTTSError
 from app.mcp.server import create_mcp_server
 from app.models import ProviderName
+from app.singing.cover_service import SingingCoverFacade
+from app.singing.mixer import StemRemixMaster
+from app.singing.pitch_align import VocalPitchAligner
+from app.singing.providers.separator import SeparatorRouter
+from app.singing.router import create_singing_router
+from app.singing.svc_router import SingingConversionFacade, SingingProviderRouter
+from app.singing.validator import SingingRequestValidator
 from app.storage.factory import StorageConfig, create_storage_bundle
 from app.synthesis.providers.router import InferenceRouter
 from app.synthesis.service import SynthesisFacade
@@ -65,6 +72,9 @@ def create_app(
     inference_router: InferenceRouter | None = None,
     training_poll_interval_sec: float = 2.0,
     training_heartbeat_timeout_sec: float = 120.0,
+    separator_router: SeparatorRouter | None = None,
+    svc_router: SingingProviderRouter | None = None,
+    max_song_bytes: int | None = None,
 ) -> FastAPI:
     """Create and wire the unified RawTTS FastAPI + Streamable-HTTP MCP app."""
     cfg = storage_config or StorageConfig.from_env()
@@ -158,6 +168,36 @@ def create_app(
         min_duration_sec=min_snapshot_duration_sec,
     )
 
+    resolved_separator_router = (
+        separator_router
+        if separator_router is not None
+        else SeparatorRouter(default_provider=resolved_provider)
+    )
+    resolved_svc_router = (
+        svc_router
+        if svc_router is not None
+        else SingingProviderRouter(default_provider=resolved_provider)
+    )
+    singing_validator = SingingRequestValidator(
+        voice_repo=bundle.voice_repo,
+        blob_store=bundle.blob_store,
+        training_repo=bundle.training_repo,
+        max_song_bytes=max_song_bytes,
+    )
+    singing_cover_facade = SingingCoverFacade(
+        validator=singing_validator,
+        separator_router=resolved_separator_router,
+        pitch_aligner=VocalPitchAligner(),
+        svc_facade=SingingConversionFacade(
+            router=resolved_svc_router,
+            mixer=StemRemixMaster(),
+        ),
+        job_repo=bundle.job_repo,
+        singing_repo=bundle.singing_repo,
+        blob_store=bundle.blob_store,
+        event_bus=event_bus,
+    )
+
     mcp_server, mcp_http_app = create_mcp_server(
         voice_service=voice_service,
         synthesis_service=synthesis_service,
@@ -165,6 +205,8 @@ def create_app(
         job_repo=bundle.job_repo,
         default_tenant=default_tenant,
         streamable_http_path="/mcp",
+        singing_cover_facade=singing_cover_facade,
+        blob_store=bundle.blob_store,
     )
 
     @asynccontextmanager
@@ -172,6 +214,7 @@ def create_app(
         await bundle.voice_repo.initialize()
         await bundle.job_repo.initialize()
         await bundle.training_repo.initialize()
+        await bundle.singing_repo.initialize()
         async with mcp_server.session_manager.run():
             yield
 
@@ -191,6 +234,7 @@ def create_app(
     fastapi_app.state.checkpoint_service = checkpoint_service
     fastapi_app.state.training_monitor = training_monitor
     fastapi_app.state.training_facade = training_facade
+    fastapi_app.state.singing_cover_facade = singing_cover_facade
 
     if resolved_origins:
         fastapi_app.add_middleware(
@@ -292,6 +336,13 @@ def create_app(
         create_training_router(
             training_facade=training_facade,
             checkpoint_service=checkpoint_service,
+            default_tenant=default_tenant,
+            dependencies=[Depends(verify_bearer_token)],
+        )
+    )
+    fastapi_app.include_router(
+        create_singing_router(
+            cover_facade=singing_cover_facade,
             default_tenant=default_tenant,
             dependencies=[Depends(verify_bearer_token)],
         )

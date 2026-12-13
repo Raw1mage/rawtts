@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "state": "proposed",
+  "profile": [],
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "at": "2026-12-13T06:49:28.188Z",
+      "by": "pkcs12",
+      "mode": "new",
+      "reason": "initial spec created via plan-init.ts"
+    }
+  ],
+  "tasks_contract": {
+    "version": "1"
+  },
+  "outcome_contract": {
+    "version": "1"
+  },
+  "contract_epoch": "2026-12-09",
+  "module_contract": {
+    "version": "1",
+    "max_lines": 800,
+    "facade_max_lines": 500,
+    "leaf_target_lines": 800,
+    "source_roots": []
+  }
+}
