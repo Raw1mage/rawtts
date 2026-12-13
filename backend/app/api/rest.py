@@ -29,6 +29,7 @@ class SynthesizeBody(BaseModel):
     voice_id: str = Field(min_length=1)
     text: str = Field(min_length=1, max_length=20000)
     sample_id: str | None = Field(default=None, max_length=64)
+    checkpoint_id: str | None = Field(default=None, max_length=64)
     speed: float | None = Field(default=None, ge=0.5, le=2.0)
     provider: ProviderName | None = None
     dict_overrides: dict[str, str] | None = None
@@ -50,6 +51,7 @@ class SynthesizeDeckBody(BaseModel):
     voice_id: str = Field(min_length=1)
     slides: list[DeckSlideBody] = Field(min_length=1, max_length=200)
     sample_id: str | None = Field(default=None, max_length=64)
+    checkpoint_id: str | None = Field(default=None, max_length=64)
     speed: float | None = Field(default=None, ge=0.5, le=2.0)
     provider: ProviderName | None = None
     dict_overrides: dict[str, str] | None = None
@@ -301,6 +303,8 @@ def _single_result_payload(result: Any) -> dict[str, Any]:
     }
     if getattr(result, "sample_id", None):
         payload["sample_id"] = result.sample_id
+    if getattr(result, "checkpoint_id", None):
+        payload["checkpoint_id"] = result.checkpoint_id
     return payload
 
 
@@ -320,6 +324,8 @@ def _deck_result_payload(result: Any) -> dict[str, Any]:
     }
     if getattr(result, "sample_id", None):
         payload["sample_id"] = result.sample_id
+    if getattr(result, "checkpoint_id", None):
+        payload["checkpoint_id"] = result.checkpoint_id
     return payload
 
 
@@ -399,6 +405,7 @@ def create_rest_router(
                 tenant_id,
                 body.text,
                 sample_id=body.sample_id,
+                checkpoint_id=body.checkpoint_id,
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,
@@ -427,6 +434,7 @@ def create_rest_router(
                 tenant_id,
                 body.text,
                 sample_id=body.sample_id,
+                checkpoint_id=body.checkpoint_id,
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,
@@ -459,6 +467,7 @@ def create_rest_router(
                 tenant_id,
                 slides,
                 sample_id=body.sample_id,
+                checkpoint_id=body.checkpoint_id,
                 speed=body.speed,
                 dict_overrides=body.dict_overrides,
                 provider=body.provider,

@@ -35,6 +35,12 @@ export type ReviewStatus =
 
 export type AsrProviderName = "faster-whisper" | "whisperx" | "mock";
 
+export type TrainingEngine = "voxcpm2" | "voxcpm1.5";
+
+export type SynthesisEngine = "cosyvoice2" | "fish-speech" | "voxcpm2" | "voxcpm1.5";
+
+export type TrainingProviderName = "http-worker" | "dginfra-batch" | "mock";
+
 export interface AudioMetrics {
   duration_sec: number;
   sample_rate: number;
@@ -125,6 +131,7 @@ export interface SynthesisSingleResponse {
   duration_sec: number;
   sample_rate: number;
   sha256: string;
+  checkpoint_id?: string | null;
 }
 
 export interface SynthesisJobItem {
@@ -157,6 +164,13 @@ export interface JobProgressEvent {
   completed_items: number;
   total_items: number;
   stage?: string | null;
+  step?: number;
+  total_steps?: number;
+  epoch?: number;
+  loss?: number | null;
+  val_loss?: number | null;
+  vram_peak_mb?: number | null;
+  checkpoint_id?: string | null;
   error_code?: string | null;
   error_message?: string | null;
 }
@@ -294,4 +308,83 @@ export interface CreateCorpusSnapshotResponse {
 
 export interface CorpusSnapshotListResponse {
   snapshots: CorpusSnapshot[];
+}
+
+export interface TrainingHyperparams {
+  lora_rank?: number;
+  max_steps?: number;
+  learning_rate?: number;
+  batch_size?: number;
+  max_duration_secs?: number;
+}
+
+export interface TrainingJobRecord {
+  job_id: string;
+  voice_id: string;
+  snapshot_id: string;
+  engine: TrainingEngine;
+  provider: TrainingProviderName;
+  status: JobStatus | "cancelled" | "completed";
+  stage: string | null;
+  step: number;
+  total_steps: number;
+  epoch: number;
+  loss: number | null;
+  val_loss: number | null;
+  vram_peak_mb: number | null;
+  progress_seq: number;
+  error_code: string | null;
+  error_message: string | null;
+  checkpoint_id: string | null;
+  created_at: string;
+  updated_at: string;
+  finished_at: string | null;
+}
+
+export interface TrainingJobStartResponse {
+  job_id: string;
+  voice_id: string;
+  provider: TrainingProviderName;
+  engine: TrainingEngine;
+  status: JobStatus;
+  progress_seq: number;
+}
+
+export interface TrainingJobListResponse {
+  voice_id: string;
+  outcome: string;
+  jobs: TrainingJobRecord[];
+}
+
+export interface VoiceCheckpointMetrics {
+  final_loss?: number | null;
+  val_loss?: number | null;
+  steps?: number;
+  lora_r?: number;
+  lora_alpha?: number;
+  train_duration_sec?: number;
+  vram_peak_mb?: number | null;
+}
+
+export interface VoiceCheckpoint {
+  checkpoint_id: string;
+  tenant_id: string;
+  voice_id: string;
+  job_id: string;
+  snapshot_id: string;
+  engine: TrainingEngine;
+  base_model_id: string;
+  artifact_key: string;
+  artifact_sha256: string;
+  artifact_size_bytes: number;
+  metrics: VoiceCheckpointMetrics;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface VoiceCheckpointListResponse {
+  voice_id: string;
+  outcome: string;
+  active_checkpoint_id: string | null;
+  checkpoints: VoiceCheckpoint[];
 }

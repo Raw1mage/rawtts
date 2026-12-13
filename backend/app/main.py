@@ -31,6 +31,11 @@ from app.models import ProviderName
 from app.storage.factory import StorageConfig, create_storage_bundle
 from app.synthesis.providers.router import InferenceRouter
 from app.synthesis.service import SynthesisFacade
+from app.training.checkpoints import CheckpointRegistryService
+from app.training.monitor import TrainingJobMonitor
+from app.training.providers.router import TrainingRouter
+from app.training.router import create_training_router
+from app.training.service import TrainingFacade
 from app.voices.ingest import AudioIngestService
 from app.voices.publisher import VoicePublisher
 from app.voices.router import create_voice_router
@@ -56,6 +61,10 @@ def create_app(
     min_import_duration_sec: float | None = None,
     max_import_duration_sec: float | None = None,
     min_snapshot_duration_sec: float | None = None,
+    training_router: TrainingRouter | None = None,
+    inference_router: InferenceRouter | None = None,
+    training_poll_interval_sec: float = 2.0,
+    training_heartbeat_timeout_sec: float = 120.0,
 ) -> FastAPI:
     """Create and wire the unified RawTTS FastAPI + Streamable-HTTP MCP app."""
     cfg = storage_config or StorageConfig.from_env()
@@ -81,13 +90,45 @@ def create_app(
     voice_service = VoiceService(bundle.voice_repo)
     ingest_service = AudioIngestService(bundle.voice_repo, bundle.blob_store, voice_service)
     publisher = VoicePublisher(bundle.voice_repo, bundle.blob_store, voice_service)
-    inference_router = InferenceRouter(default_provider=resolved_provider)
+    resolved_inference_router = (
+        inference_router
+        if inference_router is not None
+        else InferenceRouter(default_provider=resolved_provider)
+    )
 
     synthesis_service = SynthesisFacade(
         bundle.voice_repo,
         bundle.job_repo,
         bundle.blob_store,
-        router=inference_router,
+        training_repo=bundle.training_repo,
+        router=resolved_inference_router,
+    )
+
+    resolved_training_router = (
+        training_router
+        if training_router is not None
+        else TrainingRouter(default_provider=resolved_provider)
+    )
+    checkpoint_service = CheckpointRegistryService(
+        voice_repo=bundle.voice_repo,
+        training_repo=bundle.training_repo,
+        blob_store=bundle.blob_store,
+    )
+    training_monitor = TrainingJobMonitor(
+        job_repo=bundle.job_repo,
+        training_router=resolved_training_router,
+        checkpoint_service=checkpoint_service,
+        event_bus=event_bus,
+        poll_interval_sec=training_poll_interval_sec,
+        heartbeat_timeout_sec=training_heartbeat_timeout_sec,
+    )
+    training_facade = TrainingFacade(
+        voice_repo=bundle.voice_repo,
+        job_repo=bundle.job_repo,
+        training_repo=bundle.training_repo,
+        blob_store=bundle.blob_store,
+        training_router=resolved_training_router,
+        monitor=training_monitor,
     )
 
     corpus_importer = LongAudioImporter(
@@ -143,9 +184,13 @@ def create_app(
     fastapi_app.state.metrics = metrics
     fastapi_app.state.event_bus = event_bus
     fastapi_app.state.storage_bundle = bundle
-    fastapi_app.state.inference_router = inference_router
+    fastapi_app.state.inference_router = resolved_inference_router
     fastapi_app.state.corpus_pipeline = corpus_pipeline
     fastapi_app.state.corpus_exporter = corpus_exporter
+    fastapi_app.state.training_router = resolved_training_router
+    fastapi_app.state.checkpoint_service = checkpoint_service
+    fastapi_app.state.training_monitor = training_monitor
+    fastapi_app.state.training_facade = training_facade
 
     if resolved_origins:
         fastapi_app.add_middleware(
@@ -179,7 +224,7 @@ def create_app(
 
     async def _probe_default_provider() -> dict[str, Any]:
         try:
-            warmup = await inference_router.warmup()
+            warmup = await resolved_inference_router.warmup()
             payload: dict[str, Any] = {
                 "provider": resolved_provider.value,
                 "ready": warmup.healthy,
@@ -244,9 +289,17 @@ def create_app(
         )
     )
     fastapi_app.include_router(
+        create_training_router(
+            training_facade=training_facade,
+            checkpoint_service=checkpoint_service,
+            default_tenant=default_tenant,
+            dependencies=[Depends(verify_bearer_token)],
+        )
+    )
+    fastapi_app.include_router(
         create_rest_router(
             synthesis_service=synthesis_service,
-            inference_router=inference_router,
+            inference_router=resolved_inference_router,
             job_repo=bundle.job_repo,
             blob_store=bundle.blob_store,
             event_bus=event_bus,

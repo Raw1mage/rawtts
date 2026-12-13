@@ -25,6 +25,13 @@ mcp_app = MCPServer(
 )
 
 
+def _clean_optional_str(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    return cleaned or None
+
+
 def register_mcp_tools(
     server: MCPServer,
     *,
@@ -74,24 +81,32 @@ def register_mcp_tools(
     async def tts_synthesize(
         voice_id: str,
         text: str,
+        checkpoint_id: str | None = None,
         speed: float | None = None,
         provider: str | None = None,
+        engine: str | None = None,
         dict_overrides: dict[str, str] | None = None,
         tenant_id: str | None = None,
     ) -> dict[str, Any]:
         resolved_tenant = (tenant_id or default_tenant).strip() or default_tenant
-        resolved_provider = ProviderName(provider) if provider else None
+        clean_provider = _clean_optional_str(provider)
+        resolved_provider = ProviderName(clean_provider) if clean_provider else None
+        clean_checkpoint_id = _clean_optional_str(checkpoint_id)
+        clean_engine = _clean_optional_str(engine)
+        quality_params = {"engine": clean_engine} if clean_engine else None
         result = await synthesis_service.synthesize_single(
             voice_id,
             resolved_tenant,
             text,
+            checkpoint_id=clean_checkpoint_id,
             speed=speed,
             dict_overrides=dict_overrides,
             provider=resolved_provider,
+            quality_params=quality_params,
             preview=False,
         )
         job = result.job
-        return {
+        payload: dict[str, Any] = {
             "job_id": job.job_id,
             "status": job.status.value,
             "outcome": result.outcome.value,
@@ -102,6 +117,9 @@ def register_mcp_tools(
             "sample_rate": result.sample_rate,
             "sha256": result.sha256,
         }
+        if result.checkpoint_id:
+            payload["checkpoint_id"] = result.checkpoint_id
+        return payload
 
     @server.tool(
         name="tts_synthesize_deck",
@@ -113,13 +131,19 @@ def register_mcp_tools(
     async def tts_synthesize_deck(
         voice_id: str,
         slides: list[dict[str, Any]],
+        checkpoint_id: str | None = None,
         speed: float | None = None,
         provider: str | None = None,
+        engine: str | None = None,
         dict_overrides: dict[str, str] | None = None,
         tenant_id: str | None = None,
     ) -> dict[str, Any]:
         resolved_tenant = (tenant_id or default_tenant).strip() or default_tenant
-        resolved_provider = ProviderName(provider) if provider else None
+        clean_provider = _clean_optional_str(provider)
+        resolved_provider = ProviderName(clean_provider) if clean_provider else None
+        clean_checkpoint_id = _clean_optional_str(checkpoint_id)
+        clean_engine = _clean_optional_str(engine)
+        quality_params = {"engine": clean_engine} if clean_engine else None
         slide_inputs = [
             SlideInput(
                 slide_id=str(item["slide_id"]),
@@ -132,12 +156,14 @@ def register_mcp_tools(
             voice_id,
             resolved_tenant,
             slide_inputs,
+            checkpoint_id=clean_checkpoint_id,
             speed=speed,
             dict_overrides=dict_overrides,
             provider=resolved_provider,
+            quality_params=quality_params,
         )
         job = result.job
-        return {
+        payload: dict[str, Any] = {
             "job_id": job.job_id,
             "status": job.status.value,
             "outcome": result.outcome.value,
@@ -160,6 +186,9 @@ def register_mcp_tools(
                 for item in job.items
             ],
         }
+        if result.checkpoint_id:
+            payload["checkpoint_id"] = result.checkpoint_id
+        return payload
 
     @server.tool(
         name="tts_job_status",

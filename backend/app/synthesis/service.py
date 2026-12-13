@@ -19,7 +19,9 @@ from app.models import (
 )
 from app.storage.blob_store import BlobStore
 from app.storage.repository import JobRepository, VoiceRepository
+from app.storage.training_repo import TrainingRepository
 from app.synthesis.deck_batch import DeckBatchResult, DeckBatchService, ProgressCallback, SlideInput
+from app.synthesis.lora_binding import resolve_synthesis_checkpoint
 from app.synthesis.normalizer import TaiwanTextNormalizer
 from app.synthesis.providers.router import InferenceRouter, ProviderHealthResult
 
@@ -35,6 +37,7 @@ class SingleSynthesisResult:
     sample_rate: int
     sha256: str
     sample_id: str | None = None
+    checkpoint_id: str | None = None
 
 
 class SynthesisFacade:
@@ -46,6 +49,7 @@ class SynthesisFacade:
         job_repo: JobRepository,
         blob_store: BlobStore,
         *,
+        training_repo: TrainingRepository | None = None,
         normalizer: TaiwanTextNormalizer | None = None,
         router: InferenceRouter | None = None,
         deck_batch: DeckBatchService | None = None,
@@ -53,6 +57,7 @@ class SynthesisFacade:
         self._voices = voice_repo
         self._jobs = job_repo
         self._blobs = blob_store
+        self._training = training_repo
         self._normalizer = normalizer or TaiwanTextNormalizer()
         self._router = router or InferenceRouter()
         self._deck_batch = deck_batch or DeckBatchService(
@@ -114,6 +119,7 @@ class SynthesisFacade:
         text: str,
         *,
         sample_id: str | None = None,
+        checkpoint_id: str | None = None,
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
@@ -126,6 +132,24 @@ class SynthesisFacade:
         voice, ref_bytes, ref_transcript = await self._load_voice_for_synth(
             voice_id, tenant_id, preview=preview, sample_id=sample_id
         )
+        eff_quality_params: dict[str, Any] = dict(quality_params or {})
+        resolved_checkpoint_id: str | None = None
+        if checkpoint_id is not None and checkpoint_id.strip():
+            binding = await resolve_synthesis_checkpoint(
+                training_repo=self._training,
+                blob_store=self._blobs,
+                tenant_id=tenant_id,
+                voice_id=voice_id,
+                checkpoint_id=checkpoint_id,
+                requested_engine=eff_quality_params.get("engine"),
+                url_ttl_seconds=url_ttl_seconds,
+            )
+            if binding is not None:
+                resolved_checkpoint_id = binding.checkpoint_id
+                eff_quality_params["engine"] = binding.engine
+                eff_quality_params["checkpoint_id"] = binding.checkpoint_id
+                eff_quality_params["lora_url"] = binding.lora_url
+                eff_quality_params["lora_sha256"] = binding.lora_sha256
         norm = self._normalizer.normalize(
             text,
             voice_dict=voice.pronunciation_dict,
@@ -174,7 +198,7 @@ class SynthesisFacade:
                 ref_transcript=ref_transcript,
                 speed=eff_speed,
                 provider=selected_provider,
-                quality_params=quality_params,
+                quality_params=eff_quality_params or None,
             )
         except RawTTSError as exc:
             job.status = (
@@ -225,6 +249,7 @@ class SynthesisFacade:
             sample_rate=audio.sample_rate,
             sha256=audio.sha256,
             sample_id=sample_id,
+            checkpoint_id=resolved_checkpoint_id,
         )
 
     async def synthesize_deck(
@@ -234,6 +259,7 @@ class SynthesisFacade:
         slides: list[SlideInput],
         *,
         sample_id: str | None = None,
+        checkpoint_id: str | None = None,
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
@@ -245,16 +271,35 @@ class SynthesisFacade:
         voice, ref_bytes, ref_transcript = await self._load_voice_for_synth(
             voice_id, tenant_id, preview=False, sample_id=sample_id
         )
+        eff_quality_params: dict[str, Any] = dict(quality_params or {})
+        resolved_checkpoint_id: str | None = None
+        if checkpoint_id is not None and checkpoint_id.strip():
+            binding = await resolve_synthesis_checkpoint(
+                training_repo=self._training,
+                blob_store=self._blobs,
+                tenant_id=tenant_id,
+                voice_id=voice_id,
+                checkpoint_id=checkpoint_id,
+                requested_engine=eff_quality_params.get("engine"),
+                url_ttl_seconds=url_ttl_seconds,
+            )
+            if binding is not None:
+                resolved_checkpoint_id = binding.checkpoint_id
+                eff_quality_params["engine"] = binding.engine
+                eff_quality_params["checkpoint_id"] = binding.checkpoint_id
+                eff_quality_params["lora_url"] = binding.lora_url
+                eff_quality_params["lora_sha256"] = binding.lora_sha256
         return await self._deck_batch.execute_batch(
             voice,
             slides,
             ref_audio_bytes=ref_bytes,
             ref_transcript=ref_transcript,
             sample_id=sample_id,
+            checkpoint_id=resolved_checkpoint_id,
             speed=speed,
             dict_overrides=dict_overrides,
             provider=provider,
-            quality_params=quality_params,
+            quality_params=eff_quality_params or None,
             url_ttl_seconds=url_ttl_seconds,
             on_progress=on_progress,
         )

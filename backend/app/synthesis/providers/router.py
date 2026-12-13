@@ -17,9 +17,11 @@ import numpy as np
 
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import ProviderName
+from app.synthesis.lora_binding import validate_checkpoint_id, validate_lora_url
 from app.synthesis.normalizer import SpeechSegment
 
 MOCK_SAMPLE_RATE = 24000
+VOXCPM_ENGINES = frozenset({"voxcpm2", "voxcpm1.5"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +55,8 @@ _QUALITY_PARAM_KEYS = (
     "repetition_penalty",
     "chunk_length",
     "seed",
+    "cfg_value",
+    "inference_timesteps",
 )
 
 
@@ -303,32 +307,62 @@ class HttpWorkerProvider:
         else:
             resolved_engine = self._default_engine
 
-        payload: dict[str, Any] = {
-            "segments": [
-                {
-                    "kind": "speech" if s.kind == "text" else s.kind,
-                    "text": s.text,
-                    "pause_ms": s.pause_ms,
-                }
-                for s in segments
-            ],
-            "speed": speed,
-            "ref_transcript": ref_transcript,
-            "ref_audio_b64": (
-                base64.b64encode(ref_audio_bytes).decode("ascii") if ref_audio_bytes else None
-            ),
-            "engine": resolved_engine,
-        }
-        if quality_params:
-            for key in _QUALITY_PARAM_KEYS:
-                if key == "engine":
-                    continue
-                val = quality_params.get(key)
-                if val is not None:
-                    payload[key] = val
+        if resolved_engine.lower() in VOXCPM_ENGINES:
+            joined_text = " ".join(s.text.strip() for s in segments if s.text.strip()).strip()
+            vox_payload: dict[str, Any] = {
+                "text": joined_text,
+                "speed": speed,
+            }
+            if ref_audio_bytes:
+                vox_payload["ref_audio_b64"] = base64.b64encode(ref_audio_bytes).decode("ascii")
+            if ref_transcript:
+                vox_payload["prompt_text"] = ref_transcript
+            if quality_params:
+                raw_ckpt = quality_params.get("checkpoint_id")
+                if isinstance(raw_ckpt, str) and raw_ckpt.strip():
+                    vox_payload["checkpoint_id"] = validate_checkpoint_id(raw_ckpt)
+                raw_lora_url = quality_params.get("lora_url")
+                if isinstance(raw_lora_url, str) and raw_lora_url.strip():
+                    vox_payload["lora_url"] = validate_lora_url(raw_lora_url)
+                raw_lora_sha = quality_params.get("lora_sha256")
+                if isinstance(raw_lora_sha, str) and raw_lora_sha.strip():
+                    vox_payload["lora_sha256"] = raw_lora_sha.strip().lower()
+                for opt_key in ("cfg_value", "inference_timesteps", "seed"):
+                    val = quality_params.get(opt_key)
+                    if val is not None:
+                        vox_payload[opt_key] = val
+            endpoint_path = "/voxcpm/synthesize"
+            request_payload = vox_payload
+        else:
+            payload: dict[str, Any] = {
+                "segments": [
+                    {
+                        "kind": "speech" if s.kind == "text" else s.kind,
+                        "text": s.text,
+                        "pause_ms": s.pause_ms,
+                    }
+                    for s in segments
+                ],
+                "speed": speed,
+                "ref_transcript": ref_transcript,
+                "ref_audio_b64": (
+                    base64.b64encode(ref_audio_bytes).decode("ascii") if ref_audio_bytes else None
+                ),
+                "engine": resolved_engine,
+            }
+            if quality_params:
+                for key in _QUALITY_PARAM_KEYS:
+                    if key in ("engine", "cfg_value", "inference_timesteps"):
+                        continue
+                    val = quality_params.get(key)
+                    if val is not None:
+                        payload[key] = val
+            endpoint_path = "/synthesize"
+            request_payload = payload
+
         try:
             async with self._client() as client:
-                resp = await client.post("/synthesize", json=payload)
+                resp = await client.post(endpoint_path, json=request_payload)
                 resp.raise_for_status()
                 wav_bytes = resp.content
         except httpx.TimeoutException as exc:

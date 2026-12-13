@@ -8,6 +8,7 @@ import { StudioHeader } from "@/components/StudioHeader";
 import { CreateVoiceModal } from "@/components/StudioModals";
 import { DirectSampleModal } from "@/components/DirectSampleModal";
 import { CorpusWorkbenchTab } from "@/components/CorpusWorkbenchTab";
+import { TrainingPanel } from "@/components/TrainingPanel";
 import { VoiceTable } from "@/components/VoiceTable";
 import {
   ApiError,
@@ -25,6 +26,7 @@ import type {
   InviteCreateResponse,
   JobProgressEvent,
   LanguageTag,
+  TrainingEngine,
   VoiceProfile,
   VoiceStatus,
 } from "@/lib/types";
@@ -58,8 +60,13 @@ export default function StudioPage() {
   const [loadingVoices, setLoadingVoices] = useState(false);
 
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
-  const [workspaceTab, setWorkspaceTab] = useState<"voices" | "corpus">("voices");
+  const [workspaceTab, setWorkspaceTab] = useState<"voices" | "corpus" | "training">("voices");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [requestedCheckpoint, setRequestedCheckpoint] = useState<{
+    voiceId: string;
+    checkpointId: string;
+    engine: TrainingEngine;
+  } | null>(null);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -273,6 +280,15 @@ export default function StudioPage() {
                 >
                   語料工作台
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workspaceTab === "training"}
+                  className={`workspace-switch-btn ${workspaceTab === "training" ? "is-active" : ""}`}
+                  onClick={() => setWorkspaceTab("training")}
+                >
+                  模型訓練
+                </button>
               </div>
               {workspaceTab === "voices" && (
                 <>
@@ -323,16 +339,40 @@ export default function StudioPage() {
                 setSelectedVoiceId(voice.voice_id);
                 setWorkspaceTab("corpus");
               }}
+              onOpenTraining={(voice) => {
+                setSelectedVoiceId(voice.voice_id);
+                setWorkspaceTab("training");
+              }}
               onPublishVoice={(voice) => void handlePublish(voice)}
               onDeleteVoice={(voice) => void handleDelete(voice)}
             />
-          ) : (
+          ) : workspaceTab === "corpus" ? (
             <CorpusWorkbenchTab
               voices={voices}
               selectedVoiceId={selectedVoiceId}
               tenantId={tenantId}
               latestProgress={latestProgress}
               onSelectVoiceId={setSelectedVoiceId}
+              onNotify={notify}
+            />
+          ) : (
+            <TrainingPanel
+              voices={voices}
+              selectedVoiceId={selectedVoiceId}
+              tenantId={tenantId}
+              onSelectVoiceId={setSelectedVoiceId}
+              onVoiceUpdated={(updated) => {
+                setVoices((prev) =>
+                  prev.map((v) =>
+                    v.voice_id === updated.voice_id ? updated : v,
+                  ),
+                );
+              }}
+              onOpenABTest={(voiceId, checkpointId, engine) => {
+                setSelectedVoiceId(voiceId);
+                setRequestedCheckpoint({ voiceId, checkpointId, engine });
+                setDrawerOpen(true);
+              }}
               onNotify={notify}
             />
           )}
@@ -353,6 +393,7 @@ export default function StudioPage() {
               ""
             }
             latestProgress={latestProgress}
+            requestedCheckpoint={requestedCheckpoint}
             onClose={() => setDrawerOpen(false)}
             onVoiceUpdated={(updated) => {
               setVoices((prev) =>

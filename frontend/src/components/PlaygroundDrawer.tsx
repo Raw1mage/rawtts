@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   fetchVoiceSamples,
+  listVoiceCheckpoints,
   resolveBlobUrl,
   synthesizeDeck,
   synthesizeSingle,
@@ -15,6 +16,8 @@ import type {
   ProviderName,
   SynthesisDeckResponse,
   SynthesisSingleResponse,
+  TrainingEngine,
+  VoiceCheckpoint,
   VoiceProfile,
   VoiceSampleRecord,
 } from "@/lib/types";
@@ -35,6 +38,11 @@ interface PlaygroundDrawerProps {
   availableEngines: string[];
   defaultEngine: string;
   latestProgress: JobProgressEvent | null;
+  requestedCheckpoint?: {
+    voiceId: string;
+    checkpointId: string;
+    engine: TrainingEngine;
+  } | null;
   onClose: () => void;
   onVoiceUpdated: (voice: VoiceProfile) => void;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -69,6 +77,7 @@ export function PlaygroundDrawer({
   availableEngines,
   defaultEngine,
   latestProgress,
+  requestedCheckpoint,
   onClose,
   onVoiceUpdated,
   onNotify,
@@ -88,6 +97,9 @@ export function PlaygroundDrawer({
   const [samples, setSamples] = useState<VoiceSampleRecord[]>([]);
   const [totalPrompts, setTotalPrompts] = useState(0);
   const [selectedSampleId, setSelectedSampleId] = useState("");
+  const [checkpoints, setCheckpoints] = useState<VoiceCheckpoint[]>([]);
+  const [activeCheckpointId, setActiveCheckpointId] = useState<string | null>(null);
+  const [selectedCheckpointMode, setSelectedCheckpointMode] = useState("");
   const [text, setText] = useState(
     "歡迎使用 RawTTS 台灣語音工作站。[0.5s] 我們支援專案簡報與中英混讀合成。",
   );
@@ -126,6 +138,9 @@ export function PlaygroundDrawer({
     setProvider(defaultProviderRef.current);
     setEngine("");
     setSelectedSampleId("");
+    setSelectedCheckpointMode("");
+    setCheckpoints([]);
+    setActiveCheckpointId(null);
     setSamples([]);
     setTotalPrompts(0);
     setRefTranscriptDraft(voice.ref_transcript ?? "");
@@ -162,10 +177,25 @@ export function PlaygroundDrawer({
       .catch(() => {
         // Non-blocking: keep existing sample list if fetch fails
       });
+    listVoiceCheckpoints(tenantId, activeVoiceId)
+      .then((res) => {
+        if (cancelled) return;
+        setCheckpoints(res.checkpoints);
+        setActiveCheckpointId(res.active_checkpoint_id);
+      })
+      .catch(() => {
+        // Non-blocking: voice may have no checkpoints yet
+      });
     return () => {
       cancelled = true;
     };
   }, [tenantId, activeVoiceId, activeVoiceUpdatedAt]);
+
+  useEffect(() => {
+    if (!requestedCheckpoint || requestedCheckpoint.voiceId !== activeVoiceId) return;
+    setSelectedCheckpointMode(requestedCheckpoint.checkpointId);
+    setEngine(requestedCheckpoint.engine);
+  }, [requestedCheckpoint, activeVoiceId]);
 
   if (!voice) return null;
 
@@ -204,7 +234,8 @@ export function PlaygroundDrawer({
   const buildQualityPayload = () => {
     const parsedSeed = seedText.trim() ? Number.parseInt(seedText.trim(), 10) : NaN;
     return {
-      ...(provider === "http-worker" && engine ? { engine } : {}),
+      ...(engine ? { engine } : {}),
+      checkpoint_id: selectedCheckpointMode ? selectedCheckpointMode : null,
       temperature,
       top_p: topP,
       repetition_penalty: repetitionPenalty,
@@ -398,7 +429,7 @@ export function PlaygroundDrawer({
           </div>
         ) : null}
 
-        {provider === "http-worker" && availableEngines.length > 0 && (
+        {provider === "http-worker" && (
           <label className="field">
             <span className="field-label">底模引擎（Engine）</span>
             <select
@@ -410,7 +441,9 @@ export function PlaygroundDrawer({
               <option value="">
                 預設 ({defaultEngine || "伺服器設定"})
               </option>
-              {availableEngines.map((eng) => (
+              {Array.from(
+                new Set([...availableEngines, "voxcpm2", "voxcpm1.5"]),
+              ).map((eng) => (
                 <option key={eng} value={eng}>
                   {eng}
                 </option>
@@ -418,6 +451,41 @@ export function PlaygroundDrawer({
             </select>
           </label>
         )}
+
+        <label className="field">
+          <span className="field-label">推論模式 / Checkpoint A/B 比較</span>
+          <select
+            className="select-ctrl"
+            style={{ width: "100%", minWidth: 0 }}
+            value={selectedCheckpointMode}
+            onChange={(e) => {
+              const mode = e.target.value;
+              setSelectedCheckpointMode(mode);
+              if (mode === "active") {
+                const activeCkpt = checkpoints.find(
+                  (c) => c.is_active || c.checkpoint_id === activeCheckpointId,
+                );
+                if (activeCkpt) setEngine(activeCkpt.engine);
+              } else if (mode) {
+                const target = checkpoints.find((c) => c.checkpoint_id === mode);
+                if (target) setEngine(target.engine);
+              }
+            }}
+          >
+            <option value="">Zero-Shot 參考音 (checkpoint_id: null)</option>
+            {activeCheckpointId && (
+              <option value="active">
+                啟用中 LoRA ({activeCheckpointId})
+              </option>
+            )}
+            {checkpoints.map((c) => (
+              <option key={c.checkpoint_id} value={c.checkpoint_id}>
+                LoRA {c.checkpoint_id} ({c.engine}
+                {c.is_active ? " · 已啟用" : ""})
+              </option>
+            ))}
+          </select>
+        </label>
 
         {samples.length > 0 && (
           <label className="field">
@@ -518,7 +586,11 @@ export function PlaygroundDrawer({
             {singleResult && (
               <div className="panel-box">
                 <div style={{ fontSize: 12, fontWeight: 600 }}>
-                  合成結果 ({singleResult.provider})
+                  合成結果 ({singleResult.provider} ·{" "}
+                  {singleResult.checkpoint_id
+                    ? `LoRA ${singleResult.checkpoint_id}`
+                    : "Zero-Shot"}
+                  )
                 </div>
                 <audio
                   key={`${singleResult.job_id}-${singleResult.audio_url}`}

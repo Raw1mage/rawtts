@@ -46,6 +46,7 @@ class DeckBatchResult:
     outcome: OutcomeClass
     job: SynthesisJob
     sample_id: str | None = None
+    checkpoint_id: str | None = None
 
 
 def format_srt_timestamp(seconds: float) -> str:
@@ -90,6 +91,7 @@ class DeckBatchService:
         ref_audio_bytes: bytes | None = None,
         ref_transcript: str | None = None,
         sample_id: str | None = None,
+        checkpoint_id: str | None = None,
         speed: float | None = None,
         dict_overrides: dict[str, str] | None = None,
         provider: ProviderName | None = None,
@@ -148,7 +150,12 @@ class DeckBatchService:
             await self._jobs.update_job(job)
             if on_progress is not None:
                 await on_progress(job)
-            return DeckBatchResult(outcome=OutcomeClass.EMPTY, job=job, sample_id=sample_id)
+            return DeckBatchResult(
+                outcome=OutcomeClass.EMPTY,
+                job=job,
+                sample_id=sample_id,
+                checkpoint_id=checkpoint_id,
+            )
 
         job.status = JobStatus.RUNNING
         job.total_items = len(prepared)
@@ -233,6 +240,7 @@ class DeckBatchService:
             "job_id": job_id,
             "voice_id": voice.voice_id,
             "provider": selected_provider.value,
+            "checkpoint_id": checkpoint_id,
             "item_count": len(ordered_items),
             "items": [item.model_dump() for item in ordered_items],
         }
@@ -263,4 +271,9 @@ class DeckBatchService:
         if on_progress is not None:
             await on_progress(job)
 
-        return DeckBatchResult(outcome=OutcomeClass.OK, job=job, sample_id=sample_id)
+        return DeckBatchResult(
+            outcome=OutcomeClass.OK,
+            job=job,
+            sample_id=sample_id,
+            checkpoint_id=checkpoint_id,
+        )

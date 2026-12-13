@@ -18,8 +18,17 @@ import type {
   PublishVoiceResponse,
   ReviewStatus,
   SynthesisDeckResponse,
+  SynthesisEngine,
   SynthesisSingleResponse,
+  TrainingEngine,
+  TrainingHyperparams,
+  TrainingJobListResponse,
+  TrainingJobRecord,
+  TrainingJobStartResponse,
+  TrainingProviderName,
   UploadPromptSampleResponse,
+  VoiceCheckpoint,
+  VoiceCheckpointListResponse,
   VoiceProfile,
   VoiceSampleListResponse,
   VoiceSampleRecord,
@@ -287,7 +296,8 @@ export function deleteVoice(
 }
 
 export interface SynthesizeQualityParams {
-  engine?: string;
+  engine?: SynthesisEngine | string;
+  checkpoint_id?: string | null;
   temperature?: number;
   top_p?: number;
   repetition_penalty?: number;
@@ -330,6 +340,9 @@ export function synthesizeSingle(
       dict_overrides: payload.dict_overrides,
       ...(payload.sample_id ? { sample_id: payload.sample_id } : {}),
       ...(payload.engine ? { engine: payload.engine } : {}),
+      ...(payload.checkpoint_id !== undefined
+        ? { checkpoint_id: payload.checkpoint_id }
+        : {}),
       ...(payload.temperature !== undefined ? { temperature: payload.temperature } : {}),
       ...(payload.top_p !== undefined ? { top_p: payload.top_p } : {}),
       ...(payload.repetition_penalty !== undefined
@@ -607,4 +620,92 @@ export async function listCorpusSnapshots(
     { tenantId },
   );
   return res.snapshots;
+}
+
+export function getTrainingJobEventsUrl(jobId: string): string {
+  return resolveBlobUrl(`/api/jobs/${encodeURIComponent(jobId)}/events`);
+}
+
+export function startTrainingJob(
+  tenantId: string,
+  voiceId: string,
+  body: {
+    snapshot_id: string;
+    engine: TrainingEngine;
+    provider: TrainingProviderName;
+    allow_evict_pinned: boolean;
+    hyperparams?: TrainingHyperparams;
+  },
+): Promise<TrainingJobStartResponse> {
+  return requestJson<TrainingJobStartResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/training-jobs`,
+    {
+      method: "POST",
+      tenantId,
+      body,
+    },
+  );
+}
+
+export async function listTrainingJobs(
+  tenantId: string,
+  voiceId: string,
+): Promise<TrainingJobRecord[]> {
+  const res = await requestJson<TrainingJobListResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/training-jobs`,
+    { tenantId },
+  );
+  return res.jobs;
+}
+
+export function cancelTrainingJob(
+  tenantId: string,
+  voiceId: string,
+  jobId: string,
+): Promise<{ job_id: string; status: string }> {
+  return requestJson<{ job_id: string; status: string }>(
+    `/api/voices/${encodeURIComponent(voiceId)}/training-jobs/${encodeURIComponent(jobId)}/cancel`,
+    {
+      method: "POST",
+      tenantId,
+    },
+  );
+}
+
+export function listVoiceCheckpoints(
+  tenantId: string,
+  voiceId: string,
+): Promise<VoiceCheckpointListResponse> {
+  return requestJson<VoiceCheckpointListResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/checkpoints`,
+    { tenantId },
+  );
+}
+
+export function activateVoiceCheckpoint(
+  tenantId: string,
+  voiceId: string,
+  checkpointId: string,
+): Promise<{ checkpoint: VoiceCheckpoint; voice: VoiceProfile }> {
+  return requestJson<{ checkpoint: VoiceCheckpoint; voice: VoiceProfile }>(
+    `/api/voices/${encodeURIComponent(voiceId)}/checkpoints/${encodeURIComponent(checkpointId)}/activate`,
+    {
+      method: "POST",
+      tenantId,
+    },
+  );
+}
+
+export function deleteVoiceCheckpoint(
+  tenantId: string,
+  voiceId: string,
+  checkpointId: string,
+): Promise<{ deleted: boolean; checkpoint_id: string }> {
+  return requestJson<{ deleted: boolean; checkpoint_id: string }>(
+    `/api/voices/${encodeURIComponent(voiceId)}/checkpoints/${encodeURIComponent(checkpointId)}`,
+    {
+      method: "DELETE",
+      tenantId,
+    },
+  );
 }
