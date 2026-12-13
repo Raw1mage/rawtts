@@ -29,10 +29,14 @@ from app.errors import RawTTSError
 from app.mcp.server import create_mcp_server
 from app.models import ProviderName
 from app.singing.cover_service import SingingCoverFacade
+from app.singing.lyrics import LyricsPromptValidator
 from app.singing.mixer import StemRemixMaster
+from app.singing.pipeline_bridge import SongVoiceSwapBridge
 from app.singing.pitch_align import VocalPitchAligner
+from app.singing.providers.composer import ComposerRouter
 from app.singing.providers.separator import SeparatorRouter
 from app.singing.router import create_singing_router
+from app.singing.song_service import SongGenerationFacade
 from app.singing.svc_router import SingingConversionFacade, SingingProviderRouter
 from app.singing.validator import SingingRequestValidator
 from app.storage.factory import StorageConfig, create_storage_bundle
@@ -74,6 +78,7 @@ def create_app(
     training_heartbeat_timeout_sec: float = 120.0,
     separator_router: SeparatorRouter | None = None,
     svc_router: SingingProviderRouter | None = None,
+    composer_router: ComposerRouter | None = None,
     max_song_bytes: int | None = None,
 ) -> FastAPI:
     """Create and wire the unified RawTTS FastAPI + Streamable-HTTP MCP app."""
@@ -178,20 +183,48 @@ def create_app(
         if svc_router is not None
         else SingingProviderRouter(default_provider=resolved_provider)
     )
+    resolved_composer_router = (
+        composer_router
+        if composer_router is not None
+        else ComposerRouter(default_provider=resolved_provider)
+    )
     singing_validator = SingingRequestValidator(
         voice_repo=bundle.voice_repo,
         blob_store=bundle.blob_store,
         training_repo=bundle.training_repo,
         max_song_bytes=max_song_bytes,
     )
+    pitch_aligner = VocalPitchAligner()
+    singing_svc_facade = SingingConversionFacade(
+        router=resolved_svc_router,
+        mixer=StemRemixMaster(),
+    )
     singing_cover_facade = SingingCoverFacade(
         validator=singing_validator,
         separator_router=resolved_separator_router,
-        pitch_aligner=VocalPitchAligner(),
-        svc_facade=SingingConversionFacade(
-            router=resolved_svc_router,
-            mixer=StemRemixMaster(),
-        ),
+        pitch_aligner=pitch_aligner,
+        svc_facade=singing_svc_facade,
+        job_repo=bundle.job_repo,
+        singing_repo=bundle.singing_repo,
+        blob_store=bundle.blob_store,
+        event_bus=event_bus,
+    )
+    lyrics_validator = LyricsPromptValidator(
+        voice_repo=bundle.voice_repo,
+        blob_store=bundle.blob_store,
+        training_repo=bundle.training_repo,
+        singing_validator=singing_validator,
+    )
+    song_swap_bridge = SongVoiceSwapBridge(
+        separator_router=resolved_separator_router,
+        pitch_aligner=pitch_aligner,
+        svc_facade=singing_svc_facade,
+        blob_store=bundle.blob_store,
+    )
+    singing_song_facade = SongGenerationFacade(
+        lyrics_validator=lyrics_validator,
+        composer_router=resolved_composer_router,
+        swap_bridge=song_swap_bridge,
         job_repo=bundle.job_repo,
         singing_repo=bundle.singing_repo,
         blob_store=bundle.blob_store,
@@ -206,6 +239,7 @@ def create_app(
         default_tenant=default_tenant,
         streamable_http_path="/mcp",
         singing_cover_facade=singing_cover_facade,
+        singing_song_facade=singing_song_facade,
         blob_store=bundle.blob_store,
     )
 
@@ -235,6 +269,7 @@ def create_app(
     fastapi_app.state.training_monitor = training_monitor
     fastapi_app.state.training_facade = training_facade
     fastapi_app.state.singing_cover_facade = singing_cover_facade
+    fastapi_app.state.singing_song_facade = singing_song_facade
 
     if resolved_origins:
         fastapi_app.add_middleware(
@@ -343,6 +378,7 @@ def create_app(
     fastapi_app.include_router(
         create_singing_router(
             cover_facade=singing_cover_facade,
+            song_facade=singing_song_facade,
             default_tenant=default_tenant,
             dependencies=[Depends(verify_bearer_token)],
         )

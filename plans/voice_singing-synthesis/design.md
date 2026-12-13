@@ -196,6 +196,10 @@ _(Code anchors will be appended via `producer.ts spec_add_code_anchor` as Phase 
 - `backend/app/singing/providers/svc.py:76` — `MockSingingProvider` — A21 SingingProvider protocol, MockSingingProvider, and Phase 3C rvc-v2 501 guard
 - `backend/app/singing/providers/soulx_client.py:65` — `LlmserverSoulXSvcProvider` — A22 async multipart HTTP client for :8110 /singing/svc/* (:7737 soulx_singer)
 - `backend/app/singing/mixer.py:58` — `StemRemixMaster` — A23 bounded real ffmpeg vocal/instrumental gain mix and -14 LUFS 48kHz WAV mastering
-- `backend/app/singing/router.py:16` — `create_singing_router` — A4 Bearer-protected REST routes for singing-covers and singing-jobs signed envelopes
+- `backend/app/singing/router.py:50` — `create_singing_router` — A4 Bearer-protected REST routes for singing-covers, song-generations, and singing-jobs signed envelopes
 - `backend/app/storage/singing_repo.py:132` — `SQLiteSingingRepository` — A41 SQLite WAL SingingRepository with Phase 3C corpus_type migration hook
-- `backend/app/mcp/singing_tools.py:94` — `register_singing_mcp_tools` — A42 zero-Base64 MCP tts_sing_cover tool with anti-SSRF source_audio_url validation
+- `backend/app/mcp/singing_tools.py:109` — `register_singing_mcp_tools` — A42 zero-Base64 MCP tts_sing_cover and tts_compose_song tools with anti-SSRF source_audio_url validation
+- `backend/app/singing/lyrics.py:87` — `LyricsPromptValidator` — A31 zh-TW/EN lyrics, style prompt, duration, mode policy, spoken-consent gate, and Phase 3C 501 validator
+- `backend/app/singing/providers/composer.py:361` — `ComposerRouter` — A32 non-fallback SongComposerProvider router, LlmserverAceStepProvider (:8110 /acestep/*), DginfraAceStepProvider (501 unconfigured), and MockSongComposerProvider
+- `backend/app/singing/pipeline_bridge.py:33` — `SongVoiceSwapBridge` — A33 SongVoiceSwapBridge handling base_only fast settlement and voice_cloned two-stage bridge into A12->A13->A22->A23
+- `backend/app/singing/song_service.py:36` — `SongGenerationFacade` — A3 Phase 3B async SONG_GENERATE orchestration facade with monotonic SSE job_progress and 0700 XDG scratch cleanup

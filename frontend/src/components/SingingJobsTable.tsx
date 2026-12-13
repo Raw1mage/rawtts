@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { resolveBlobUrl } from "@/lib/api";
 import type { SingingJobRecord } from "@/lib/types";
 
-type StemKind = "mix" | "vocals" | "instrumental";
+type StemKind = "mix" | "vocals" | "instrumental" | "base_song";
 
 interface SingingJobsTableProps {
   jobs: SingingJobRecord[];
@@ -84,13 +84,21 @@ export function SingingJobsTable({
               </tr>
             ) : (
               jobs.map((job) => {
-                const activeStem: StemKind = stemByJob[job.singing_job_id] ?? "mix";
+                const defaultStem: StemKind = job.mix_url
+                  ? "mix"
+                  : job.base_song_url
+                    ? "base_song"
+                    : "mix";
+                const activeStem: StemKind =
+                  stemByJob[job.singing_job_id] ?? defaultStem;
                 const stemUrl =
                   activeStem === "mix"
                     ? job.mix_url
                     : activeStem === "vocals"
                       ? job.vocals_url
-                      : job.instrumental_url;
+                      : activeStem === "instrumental"
+                        ? job.instrumental_url
+                        : job.base_song_url;
                 const resolvedSrc = resolveBlobUrl(stemUrl);
                 const errKey = `${job.singing_job_id}:${activeStem}`;
                 const pitchText =
@@ -118,6 +126,11 @@ export function SingingJobsTable({
                                 k: "instrumental",
                                 label: "原曲伴奏 instrumental",
                                 url: job.instrumental_url,
+                              },
+                              {
+                                k: "base_song",
+                                label: "原曲生成 base_song",
+                                url: job.base_song_url,
                               },
                             ] as const
                           ).map((item) => (

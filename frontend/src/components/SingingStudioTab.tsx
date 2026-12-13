@@ -1,22 +1,22 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
-  createSingingCover,
   fetchVoiceSamples,
   getJobEventsUrl,
   getSingingJob,
   listSingingCovers,
+  listSongGenerations,
 } from "@/lib/api";
 import type {
   SingingJobRecord,
-  SingingPitchMode,
-  SingingProviderName,
   VoiceProfile,
   VoiceSampleRecord,
 } from "@/lib/types";
+import { SingingCoverForm } from "./SingingCoverForm";
 import { SingingJobsTable } from "./SingingJobsTable";
+import { SongComposerForm } from "./SongComposerForm";
 
 interface SingingStudioTabProps {
   voices: VoiceProfile[];
@@ -26,7 +26,6 @@ interface SingingStudioTabProps {
   onNotify: (msg: string, isError?: boolean) => void;
 }
 
-const MAX_SONG_BYTES = 100 * 1024 * 1024;
 const TERMINAL_STATUSES = new Set([
   "ok",
   "empty",
@@ -37,7 +36,7 @@ const TERMINAL_STATUSES = new Set([
   "completed",
 ]);
 
-const STAGE_STEPS = [
+const COVER_STAGE_STEPS = [
   { key: "queued", label: "排隊中 queued" },
   { key: "separating", label: "人聲伴奏分離 separating" },
   { key: "aligning", label: "音高對齊 aligning" },
@@ -46,14 +45,42 @@ const STAGE_STEPS = [
   { key: "done", label: "完成" },
 ];
 
-function resolveStageStepIndex(job: SingingJobRecord | null): number {
+const SONG_BASE_STAGE_STEPS = [
+  { key: "queued", label: "排隊中 queued" },
+  { key: "composing", label: "歌詞成曲 composing" },
+  { key: "done", label: "完成" },
+];
+
+const SONG_CLONED_STAGE_STEPS = [
+  { key: "queued", label: "排隊中 queued" },
+  { key: "composing", label: "歌詞成曲 composing" },
+  { key: "separating", label: "人聲伴奏分離 separating" },
+  { key: "aligning", label: "音高對齊 aligning" },
+  { key: "converting", label: "歌聲轉換 converting" },
+  { key: "mixing", label: "混音母帶 mixing" },
+  { key: "done", label: "完成" },
+];
+
+function getStageSteps(job: SingingJobRecord | null) {
+  if (!job) return COVER_STAGE_STEPS;
+  if (job.mode === "base_only") return SONG_BASE_STAGE_STEPS;
+  if (job.mode === "voice_cloned") return SONG_CLONED_STAGE_STEPS;
+  return COVER_STAGE_STEPS;
+}
+
+function resolveStageStepIndex(
+  job: SingingJobRecord | null,
+  steps: Array<{ key: string; label: string }>,
+): number {
   if (!job) return 0;
-  if (TERMINAL_STATUSES.has(job.status)) return STAGE_STEPS.length - 1;
+  if (TERMINAL_STATUSES.has(job.status)) return steps.length - 1;
   const st = (job.stage ?? "").toLowerCase();
-  if (st.includes("mix")) return 4;
-  if (st.includes("convert") || st.includes("svc")) return 3;
-  if (st.includes("align")) return 2;
-  if (st.includes("separat") || st.includes("roformer")) return 1;
+  const findIdx = (key: string) => steps.findIndex((s) => s.key === key);
+  if (st.includes("mix")) return Math.max(0, findIdx("mixing"));
+  if (st.includes("convert") || st.includes("svc")) return Math.max(0, findIdx("converting"));
+  if (st.includes("align")) return Math.max(0, findIdx("aligning"));
+  if (st.includes("separat") || st.includes("roformer")) return Math.max(0, findIdx("separating"));
+  if (st.includes("compos")) return Math.max(0, findIdx("composing"));
   return 0;
 }
 
@@ -94,18 +121,8 @@ export function SingingStudioTab({
     activeVoice?.consent_verified_at && activeVoice?.consent_audio_key,
   );
 
-  const [songFile, setSongFile] = useState<File | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
+  const [studioMode, setStudioMode] = useState<"cover" | "compose">("cover");
   const [samples, setSamples] = useState<VoiceSampleRecord[]>([]);
-  const [selectedSampleId, setSelectedSampleId] = useState("");
-  const [pitchMode, setPitchMode] = useState<SingingPitchMode>("auto");
-  const [semiToneShift, setSemiToneShift] = useState(0);
-  const [vocalGainDb, setVocalGainDb] = useState(0);
-  const [instrumentalGainDb, setInstrumentalGainDb] = useState(0);
-  const [provider, setProvider] = useState<SingingProviderName>("http-worker");
-  const [submitting, setSubmitting] = useState(false);
 
   const [jobs, setJobs] = useState<SingingJobRecord[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(false);
@@ -115,16 +132,38 @@ export function SingingStudioTab({
     async (voiceId: string) => {
       if (!voiceId) return;
       setLoadingJobs(true);
-      const [jobsRes, samplesRes] = await Promise.allSettled([
+      const [coversRes, songsRes, samplesRes] = await Promise.allSettled([
         listSingingCovers(tenantId, voiceId),
+        listSongGenerations(tenantId, voiceId),
         fetchVoiceSamples(tenantId, voiceId),
       ]);
 
-      if (jobsRes.status === "fulfilled") {
-        setJobs(jobsRes.value.jobs);
-        setJobsError(null);
+      const merged: SingingJobRecord[] = [];
+      const errors: string[] = [];
+      if (coversRes.status === "fulfilled") {
+        merged.push(...coversRes.value.jobs);
       } else {
-        setJobsError(formatErr(jobsRes.reason, "載入 AI 翻唱紀錄失敗"));
+        errors.push(formatErr(coversRes.reason, "載入 AI 翻唱紀錄失敗"));
+      }
+      if (songsRes.status === "fulfilled") {
+        merged.push(...songsRes.value.jobs);
+      } else {
+        errors.push(formatErr(songsRes.reason, "載入歌詞成曲紀錄失敗"));
+      }
+
+      if (merged.length > 0 || errors.length === 0) {
+        const seen = new Set<string>();
+        const deduped = merged
+          .filter((j) => {
+            if (seen.has(j.singing_job_id)) return false;
+            seen.add(j.singing_job_id);
+            return true;
+          })
+          .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+        setJobs(deduped);
+        setJobsError(errors.length > 0 ? errors.join("；") : null);
+      } else {
+        setJobsError(errors.join("；"));
       }
 
       if (samplesRes.status === "fulfilled") {
@@ -143,7 +182,6 @@ export function SingingStudioTab({
 
   useEffect(() => {
     if (!activeVoiceId) return;
-    setSelectedSampleId("");
     void loadVoiceData(activeVoiceId);
   }, [activeVoiceId, loadVoiceData]);
 
@@ -217,53 +255,6 @@ export function SingingStudioTab({
     };
   }, [activeBusJobId, activeSingingJobId, activeVoiceId, tenantId, loadVoiceData]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] ?? null;
-    if (!file) {
-      setSongFile(null);
-      setFileError(null);
-      return;
-    }
-    if (file.size > MAX_SONG_BYTES) {
-      setSongFile(null);
-      setFileError(
-        `檔案大小 ${(file.size / (1024 * 1024)).toFixed(1)} MiB 超過 100 MiB 上限，請壓縮後重試。`,
-      );
-      return;
-    }
-    setSongFile(file);
-    setFileError(null);
-  };
-
-  const handleStartCover = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeVoiceId || !songFile) return;
-    setSubmitting(true);
-    try {
-      const form = new FormData();
-      form.append("file", songFile, songFile.name);
-      if (selectedSampleId) {
-        form.append("sample_id", selectedSampleId);
-      }
-      form.append("pitch_shift_mode", pitchMode);
-      form.append("semi_tone_shift", String(pitchMode === "manual" ? semiToneShift : 0));
-      form.append("vocal_gain_db", String(vocalGainDb));
-      form.append("instrumental_gain_db", String(instrumentalGainDb));
-      form.append("provider", provider);
-
-      const res = await createSingingCover(tenantId, activeVoiceId, form);
-      setSongFile(null);
-      setFileError(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      onNotify(`已建立 AI 翻唱任務 (${res.singing_job_id})`);
-      await loadVoiceData(activeVoiceId);
-    } catch (err) {
-      onNotify(formatErr(err, "啟動 AI 翻唱失敗"), true);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   if (voices.length === 0) {
     return (
       <div className="corpus-workbench">
@@ -277,14 +268,34 @@ export function SingingStudioTab({
   }
 
   const latestJob = activeJob ?? jobs[0] ?? null;
-  const stageIdx = resolveStageStepIndex(latestJob);
+  const stageSteps = getStageSteps(latestJob);
+  const stageIdx = resolveStageStepIndex(latestJob, stageSteps);
 
   return (
     <div className="corpus-workbench">
-      <section className="corpus-section" aria-label="AI 翻唱設定與上傳">
+      <section className="corpus-section" aria-label="AI 翻唱與歌詞成曲">
         <div className="corpus-section-head">
           <div className="corpus-upload-row">
-            <span className="corpus-section-title">AI 翻唱</span>
+            <div className="corpus-filter-tabs" role="tablist" aria-label="歌唱模式切換">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={studioMode === "cover"}
+                className={`corpus-filter-tab ${studioMode === "cover" ? "is-active" : ""}`}
+                onClick={() => setStudioMode("cover")}
+              >
+                AI 翻唱
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={studioMode === "compose"}
+                className={`corpus-filter-tab ${studioMode === "compose" ? "is-active" : ""}`}
+                onClick={() => setStudioMode("compose")}
+              >
+                歌詞成曲
+              </button>
+            </div>
             <select
               className="select-ctrl"
               aria-label="選擇翻唱目標聲線"
@@ -308,127 +319,25 @@ export function SingingStudioTab({
           秒乾聲清唱可進一步提升高音表現。
         </div>
 
-        {!hasConsent && (
-          <div style={{ fontSize: 12, color: "var(--err)" }}>
-            此聲線尚未完成說話人授權錄音（consent_verified_at 為空），後端將拒絕翻唱合成。
-          </div>
+        {studioMode === "compose" ? (
+          <SongComposerForm
+            tenantId={tenantId}
+            voiceId={activeVoiceId}
+            hasConsent={hasConsent}
+            samples={samples}
+            onCreated={() => loadVoiceData(activeVoiceId)}
+            onNotify={onNotify}
+          />
+        ) : (
+          <SingingCoverForm
+            tenantId={tenantId}
+            voiceId={activeVoiceId}
+            hasConsent={hasConsent}
+            samples={samples}
+            onCreated={() => loadVoiceData(activeVoiceId)}
+            onNotify={onNotify}
+          />
         )}
-
-        <form
-          onSubmit={(e) => void handleStartCover(e)}
-          style={{ display: "flex", flexDirection: "column", gap: 10 }}
-        >
-          <div className="corpus-upload-row">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".wav,.mp3,.m4a,.flac,audio/*"
-              aria-label="選擇原曲音檔"
-              onChange={handleFileChange}
-            />
-            <span className="cell-subline">支援 WAV / MP3 / M4A / FLAC，上限 100 MiB</span>
-          </div>
-          {fileError && (
-            <div style={{ fontSize: 12, color: "var(--err)" }}>{fileError}</div>
-          )}
-
-          <div className="training-grid-form">
-            <label className="field">
-              <span className="field-label">參考音片段 (sample_id)</span>
-              <select
-                className="select-ctrl"
-                value={selectedSampleId}
-                onChange={(e) => setSelectedSampleId(e.target.value)}
-              >
-                <option value="">自動挑選最佳 10–30 秒參考音</option>
-                {samples.map((s) => (
-                  <option key={s.sample_id} value={s.sample_id}>
-                    {s.title || s.sample_id} ({s.duration_sec.toFixed(1)}s)
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="field">
-              <span className="field-label">音高對齊模式</span>
-              <select
-                className="select-ctrl"
-                value={pitchMode}
-                onChange={(e) => setPitchMode(e.target.value as SingingPitchMode)}
-              >
-                <option value="auto">auto（自動對齊音域）</option>
-                <option value="manual">manual（手動升降 Key）</option>
-              </select>
-            </label>
-
-            <label className="field">
-              <span className="field-label">
-                升降 Key ({pitchMode === "manual" ? `${semiToneShift >= 0 ? "+" : ""}${semiToneShift} 半音` : "自動"})
-              </span>
-              <input
-                type="range"
-                min={-12}
-                max={12}
-                step={1}
-                disabled={pitchMode !== "manual"}
-                value={semiToneShift}
-                onChange={(e) => setSemiToneShift(Number(e.target.value))}
-              />
-            </label>
-
-            <label className="field">
-              <span className="field-label">
-                人聲增益 ({vocalGainDb >= 0 ? "+" : ""}{vocalGainDb} dB)
-              </span>
-              <input
-                type="range"
-                min={-6}
-                max={6}
-                step={0.5}
-                value={vocalGainDb}
-                onChange={(e) => setVocalGainDb(Number(e.target.value))}
-              />
-            </label>
-
-            <label className="field">
-              <span className="field-label">
-                伴奏增益 ({instrumentalGainDb >= 0 ? "+" : ""}{instrumentalGainDb} dB)
-              </span>
-              <input
-                type="range"
-                min={-6}
-                max={6}
-                step={0.5}
-                value={instrumentalGainDb}
-                onChange={(e) => setInstrumentalGainDb(Number(e.target.value))}
-              />
-            </label>
-
-            <label className="field">
-              <span className="field-label">算力節點 (Provider)</span>
-              <select
-                className="select-ctrl"
-                value={provider}
-                onChange={(e) => setProvider(e.target.value as SingingProviderName)}
-              >
-                <option value="http-worker">
-                  http-worker（本機 RTX 3090 BS-RoFormer + SoulX-Singer-SVC）
-                </option>
-                <option value="mock">mock（離線測試）</option>
-              </select>
-            </label>
-          </div>
-
-          <div className="corpus-upload-row">
-            <button
-              type="submit"
-              className="action-btn action-btn-primary"
-              disabled={submitting || !songFile || !hasConsent || Boolean(fileError)}
-            >
-              {submitting ? "送出中..." : "開始 AI 翻唱"}
-            </button>
-          </div>
-        </form>
       </section>
 
       {latestJob && (
@@ -440,7 +349,7 @@ export function SingingStudioTab({
             </span>
           </div>
           <div className="corpus-stage-bar" role="status" aria-live="polite">
-            {STAGE_STEPS.map((step, idx) => {
+            {stageSteps.map((step, idx) => {
               const cls =
                 idx < stageIdx
                   ? "corpus-stage-step is-done"

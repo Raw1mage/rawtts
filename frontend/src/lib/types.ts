@@ -47,6 +47,14 @@ export type SingingJobMode = "cover" | "voice_cloned" | "base_only";
 
 export type SingingProviderName = "http-worker" | "mock";
 
+export type SongGenerationMode = "voice_cloned" | "base_only";
+
+export type SongComposerTier = "2b-turbo" | "xl-4b";
+
+export type SongLanguage = "zh-TW" | "zh" | "en" | "zh-en";
+
+export type SongComposerProviderName = "http-worker" | "dginfra-batch" | "mock";
+
 export interface AudioMetrics {
   duration_sec: number;
   sample_rate: number;
@@ -415,6 +423,8 @@ export interface SingingJobRecord {
   sha256: string | null;
   sample_rate: number | null;
   duration_sec: number | null;
+  lyrics?: string | null;
+  style_prompt?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -430,6 +440,39 @@ export interface SingingCoverStartResponse {
 }
 
 export interface SingingCoverListResponse {
+  voice_id: string;
+  outcome: string;
+  jobs: SingingJobRecord[];
+}
+
+export interface SongGenerationRequest {
+  lyrics: string;
+  style_prompt: string;
+  language?: SongLanguage;
+  duration_sec?: number;
+  mode?: SongGenerationMode;
+  composer_tier?: SongComposerTier;
+  sample_id?: string | null;
+  checkpoint_id?: string | null;
+  pitch_shift_mode?: SingingPitchMode;
+  semi_tone_shift?: number;
+  vocal_gain_db?: number;
+  instrumental_gain_db?: number;
+  seed?: number | null;
+  provider?: SongComposerProviderName | null;
+}
+
+export interface SongGenerationStartResponse {
+  singing_job_id: string;
+  job_id: string;
+  voice_id: string;
+  mode: SingingJobMode;
+  stage: string | null;
+  status: JobStatus;
+  progress_seq: number;
+}
+
+export interface SongGenerationListResponse {
   voice_id: string;
   outcome: string;
   jobs: SingingJobRecord[];

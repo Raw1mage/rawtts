@@ -1,4 +1,4 @@
-"""Zero-Base64 MCP tool registrations for Phase 3A singing synthesis (A42 leaf)."""
+"""Zero-Base64 MCP tool registrations for Phase 3A & 3B singing synthesis (A42 leaf)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from mcp.server.mcpserver import MCPServer
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import ProviderName
 from app.singing.cover_service import SingingCoverFacade
+from app.singing.song_service import SongGenerationFacade
 from app.singing.validator import DEFAULT_MAX_SONG_BYTES, validate_source_audio_url
 from app.storage.blob_store import BlobStore
 
@@ -21,6 +22,20 @@ def _clean_opt(value: str | None) -> str | None:
         return None
     cleaned = value.strip()
     return cleaned or None
+
+
+def _parse_provider(provider: str | None) -> ProviderName | None:
+    clean = _clean_opt(provider)
+    if not clean:
+        return None
+    try:
+        return ProviderName(clean)
+    except ValueError as exc:
+        raise RawTTSError(
+            ErrorCode.SINGING_PROVIDER_UNCONFIGURED,
+            f"Unsupported singing provider '{clean}'",
+            outcome=OutcomeClass.NOT_RUN,
+        ) from exc
 
 
 def _extract_blob_token(path_str: str) -> str | None:
@@ -96,9 +111,10 @@ def register_singing_mcp_tools(
     *,
     cover_facade: SingingCoverFacade,
     blob_store: BlobStore,
+    song_facade: SongGenerationFacade | None = None,
     default_tenant: str = "default",
 ) -> None:
-    """Register zero-Base64 Phase 3A singing MCP tools onto MCPServer."""
+    """Register zero-Base64 Phase 3A & 3B singing MCP tools onto MCPServer."""
 
     @server.tool(
         name="tts_sing_cover",
@@ -122,18 +138,7 @@ def register_singing_mcp_tools(
         tenant_id: str | None = None,
     ) -> dict[str, Any]:
         resolved_tenant = (tenant_id or default_tenant).strip() or default_tenant
-        clean_provider = _clean_opt(provider)
-        resolved_provider: ProviderName | None = None
-        if clean_provider:
-            try:
-                resolved_provider = ProviderName(clean_provider)
-            except ValueError as exc:
-                raise RawTTSError(
-                    ErrorCode.SINGING_PROVIDER_UNCONFIGURED,
-                    f"Unsupported singing provider '{clean_provider}'",
-                    outcome=OutcomeClass.NOT_RUN,
-                ) from exc
-
+        resolved_provider = _parse_provider(provider)
         raw_bytes, filename, mime_type = await _fetch_source_audio(
             source_audio_url, blob_store=blob_store
         )
@@ -153,3 +158,55 @@ def register_singing_mcp_tools(
         )
         await cover_facade.await_job(singing_job.singing_job_id, timeout_sec=180.0)
         return await cover_facade.get_signed_envelope(resolved_tenant, singing_job.singing_job_id)
+
+    if song_facade is not None:
+
+        @server.tool(
+            name="tts_compose_song",
+            description=(
+                "Compose an original zh-TW/EN song from lyrics and style_prompt (mode='voice_cloned' "
+                "or 'base_only') using ACE-Step-1.5 and optional two-stage voice swap. Returns signed "
+                "/blobs/{token} URLs (mix_url, vocals_url, instrumental_url, base_song_url) with "
+                "SHA-256, sample_rate, and duration_sec — never raw Base64 audio."
+            ),
+        )
+        async def tts_compose_song(
+            voice_id: str,
+            lyrics: str,
+            style_prompt: str,
+            duration_sec: int = 90,
+            mode: str = "voice_cloned",
+            composer_tier: str = "2b-turbo",
+            language: str = "zh-TW",
+            pitch_shift_mode: str = "auto",
+            semi_tone_shift: int = 0,
+            vocal_gain_db: float = 0.0,
+            instrumental_gain_db: float = 0.0,
+            seed: int | None = None,
+            sample_id: str | None = None,
+            checkpoint_id: str | None = None,
+            provider: str | None = None,
+            tenant_id: str | None = None,
+        ) -> dict[str, Any]:
+            resolved_tenant = (tenant_id or default_tenant).strip() or default_tenant
+            resolved_provider = _parse_provider(provider)
+            singing_job, _synth = await song_facade.submit_song(
+                tenant_id=resolved_tenant,
+                voice_id=voice_id,
+                lyrics=lyrics,
+                style_prompt=style_prompt,
+                language=language,
+                duration_sec=duration_sec,
+                mode=mode,
+                composer_tier=composer_tier,
+                seed=seed,
+                sample_id=_clean_opt(sample_id),
+                checkpoint_id=_clean_opt(checkpoint_id),
+                pitch_shift_mode=pitch_shift_mode,
+                semi_tone_shift=semi_tone_shift,
+                vocal_gain_db=vocal_gain_db,
+                instrumental_gain_db=instrumental_gain_db,
+                provider=resolved_provider,
+            )
+            await song_facade.await_job(singing_job.singing_job_id, timeout_sec=180.0)
+            return await song_facade.get_signed_envelope(resolved_tenant, singing_job.singing_job_id)

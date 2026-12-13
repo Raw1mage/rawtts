@@ -20,6 +20,9 @@ import type {
   SingingCoverListResponse,
   SingingCoverStartResponse,
   SingingJobRecord,
+  SongGenerationListResponse,
+  SongGenerationRequest,
+  SongGenerationStartResponse,
   SynthesisDeckResponse,
   SynthesisEngine,
   SynthesisSingleResponse,
@@ -748,6 +751,31 @@ export function getSingingJob(
 ): Promise<SingingJobRecord> {
   return requestJson<SingingJobRecord>(
     `/api/singing-jobs/${encodeURIComponent(singingJobId)}`,
+    { tenantId },
+  );
+}
+
+export function createSongGeneration(
+  tenantId: string,
+  voiceId: string,
+  payload: SongGenerationRequest,
+): Promise<SongGenerationStartResponse> {
+  return requestJson<SongGenerationStartResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/song-generations`,
+    {
+      method: "POST",
+      tenantId,
+      body: payload,
+    },
+  );
+}
+
+export function listSongGenerations(
+  tenantId: string,
+  voiceId: string,
+): Promise<SongGenerationListResponse> {
+  return requestJson<SongGenerationListResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/song-generations`,
     { tenantId },
   );
 }

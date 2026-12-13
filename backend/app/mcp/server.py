@@ -306,6 +306,7 @@ def create_mcp_server(
     default_tenant: str = "default",
     streamable_http_path: str = "/mcp",
     singing_cover_facade: Any | None = None,
+    singing_song_facade: Any | None = None,
     blob_store: Any | None = None,
 ) -> tuple[MCPServer, Starlette]:
     """Create a fresh MCPServer instance with tools registered and return its HTTP sub-app."""
@@ -325,6 +326,7 @@ def create_mcp_server(
         register_singing_mcp_tools(
             server,
             cover_facade=singing_cover_facade,
+            song_facade=singing_song_facade,
             blob_store=blob_store,
             default_tenant=default_tenant,
         )

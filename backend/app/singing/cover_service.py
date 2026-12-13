@@ -272,6 +272,7 @@ class SingingCoverFacade:
             "duration_sec": primary.duration_sec if primary else 0.0,
             "lufs_integrated": by_role["mix"].lufs_integrated if "mix" in by_role else None,
             "pitch_shift_applied": job.pitch_shift_applied,
+            "lyrics": job.lyrics, "style_prompt": job.style_prompt,
             "error_code": job.error_code, "error_message": job.error_message,
             "created_at": job.created_at.isoformat(), "updated_at": job.updated_at.isoformat(),
         }

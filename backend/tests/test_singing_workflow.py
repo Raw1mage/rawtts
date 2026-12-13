@@ -1,4 +1,4 @@
-"""Phase 3A deterministic tests for Zero-Shot AI Singing Cover workflow (TV-01..TV-04, TV-07, TV-08)."""
+"""Phase 3A & 3B deterministic tests for AI Singing Cover & Lyrics-to-Song workflow (TV-01..TV-08)."""
 
 from __future__ import annotations
 
@@ -28,6 +28,13 @@ from app.models import (
     utc_now,
 )
 from app.singing.pitch_align import resolve_singing_scratch_root
+from app.singing.providers.composer import (
+    ComposerRouter,
+    DginfraAceStepProvider,
+    LlmserverAceStepProvider,
+    MockSongComposerProvider,
+    SongComposeRequest,
+)
 from app.singing.providers.separator import (
     LlmserverSeparatorProvider,
     MockSeparatorProvider,
@@ -69,6 +76,7 @@ def _build_app(
     default_provider: ProviderName = ProviderName.MOCK,
     separator_router: SeparatorRouter | None = None,
     svc_router: SingingProviderRouter | None = None,
+    composer_router: ComposerRouter | None = None,
     max_song_bytes: int | None = None,
 ) -> Any:
     cfg = StorageConfig(
@@ -84,6 +92,7 @@ def _build_app(
         default_provider=default_provider,
         separator_router=separator_router,
         svc_router=svc_router,
+        composer_router=composer_router,
         max_song_bytes=max_song_bytes,
     )
 
@@ -547,4 +556,442 @@ async def test_tv08_mcp_zero_base64_anti_ssrf_and_phase3c_rvc_501_guard(tmp_path
             # Zero raw Base64 audio anywhere in MCP response
             raw_dump = json.dumps(mcp_res)
             assert "UklGR" not in raw_dump  # base64("RIFF")
+            assert len(raw_dump) < 4096
+
+
+@pytest.mark.asyncio
+async def test_tv05_phase3b_song_base_only_mode_and_validation_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TV-05: mode=base_only runs composer only, skips separator/SVC, persists base_song.wav, and enforces prompt/consent/provider bounds."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
+    calls = {"composer": 0, "separator": 0, "svc": 0}
+
+    class CountingComposer(MockSongComposerProvider):
+        async def compose(self, request: SongComposeRequest) -> Any:
+            calls["composer"] += 1
+            return await super().compose(request)
+
+    class CountingSeparator(MockSeparatorProvider):
+        async def separate(self, *, audio_bytes: bytes, filename: str, mime_type: str) -> Any:
+            calls["separator"] += 1
+            return await super().separate(audio_bytes=audio_bytes, filename=filename, mime_type=mime_type)
+
+    class CountingSvc(MockSingingProvider):
+        async def convert(self, request: SingingConversionRequest) -> Any:
+            calls["svc"] += 1
+            return await super().convert(request)
+
+    app = _build_app(
+        tmp_path,
+        composer_router=ComposerRouter(
+            default_provider=ProviderName.MOCK,
+            providers={
+                ProviderName.MOCK: CountingComposer(),
+                ProviderName.DG_INFRA_BATCH: DginfraAceStepProvider(endpoint_url=""),
+            },
+        ),
+        separator_router=SeparatorRouter(
+            default_provider=ProviderName.MOCK,
+            providers={ProviderName.MOCK: CountingSeparator()},
+        ),
+        svc_router=SingingProviderRouter(
+            default_provider=ProviderName.MOCK,
+            providers={ProviderName.MOCK: CountingSvc()},
+        ),
+    )
+    auth = {"Authorization": f"Bearer {TEST_TOKEN}"}
+
+    async with app.router.lifespan_context(app):
+        await _seed_voice(app, voice_id="voice_tv05", consented=True)
+        await _seed_voice(app, voice_id="voice_tv05_unconsented", consented=False)
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            # Empty list check
+            empty_list = await client.get("/api/voices/voice_tv05/song-generations", headers=auth)
+            assert empty_list.status_code == 200
+            assert empty_list.json()["outcome"] == "empty"
+            assert empty_list.json()["jobs"] == []
+
+            # Negative validation gates (zero DB rows created)
+            bad_lyrics = await client.post(
+                "/api/voices/voice_tv05/song-generations",
+                headers=auth,
+                json={"lyrics": "abc", "style_prompt": "Taiwanese pop", "duration_sec": 45, "mode": "base_only"},
+            )
+            assert bad_lyrics.status_code == 422
+            assert bad_lyrics.json()["error_code"] == ErrorCode.INVALID_LYRICS_PROMPT.value
+
+            bad_dur = await client.post(
+                "/api/voices/voice_tv05/song-generations",
+                headers=auth,
+                json={"lyrics": "[verse]\n台北的夜晚微風吹過", "style_prompt": "Mandopop ballad", "duration_sec": 10},
+            )
+            assert bad_dur.status_code == 422
+            assert bad_dur.json()["error_code"] == ErrorCode.SINGING_DURATION_OUT_OF_RANGE.value
+
+            unconsented_clone = await client.post(
+                "/api/voices/voice_tv05_unconsented/song-generations",
+                headers=auth,
+                json={
+                    "lyrics": "[verse]\n台北的夜晚微風吹過",
+                    "style_prompt": "Mandopop ballad",
+                    "duration_sec": 45,
+                    "mode": "voice_cloned",
+                },
+            )
+            assert unconsented_clone.status_code == 409
+            assert unconsented_clone.json()["error_code"] == ErrorCode.CONSENT_MISSING.value
+
+            unconfigured_xl = await client.post(
+                "/api/voices/voice_tv05/song-generations",
+                headers=auth,
+                json={
+                    "lyrics": "[verse]\n台北的夜晚微風吹過",
+                    "style_prompt": "Mandopop ballad",
+                    "duration_sec": 45,
+                    "mode": "base_only",
+                    "composer_tier": "xl-4b",
+                    "provider": "dginfra-batch",
+                },
+            )
+            assert unconfigured_xl.status_code == 501
+            assert unconfigured_xl.json()["error_code"] == ErrorCode.SINGING_PROVIDER_UNCONFIGURED.value
+
+            # Happy-path TV-05 base_only
+            resp = await client.post(
+                "/api/voices/voice_tv05/song-generations",
+                headers=auth,
+                json={
+                    "lyrics": "[verse]\n台北的夜晚微風吹過\n[chorus]\n我們一起唱著自由的歌",
+                    "style_prompt": "Taiwanese Mandarin pop ballad, warm piano and acoustic guitar, 88 BPM",
+                    "duration_sec": 45,
+                    "mode": "base_only",
+                    "provider": "mock",
+                },
+            )
+            assert resp.status_code == 202, resp.text
+            body = resp.json()
+            sjob_id = body["singing_job_id"]
+            assert body["mode"] == "base_only"
+            assert body["stage"] == "queued"
+            assert body["progress_seq"] == 0
+
+            await app.state.singing_song_facade.await_job(sjob_id, timeout_sec=60.0)
+
+            env_resp = await client.get(f"/api/singing-jobs/{sjob_id}", headers=auth)
+            assert env_resp.status_code == 200
+            env = env_resp.json()
+            assert env["status"] == "ok"
+            assert env["outcome"] == "ok"
+            assert env["mode"] == "base_only"
+            assert env["base_song_url"] and env["base_song_url"].startswith("/blobs/")
+            assert env["mix_url"] is None
+            assert env["vocals_url"] is None
+            assert env["instrumental_url"] is None
+            assert env["engine_chain"] == ["mock_ace_step"]
+            assert env["sample_rate"] == 48000
+            assert calls == {"composer": 1, "separator": 0, "svc": 0}
+
+            # Download and verify SHA-256 + 48kHz stereo WAV
+            dl = await client.get(env["base_song_url"])
+            assert dl.status_code == 200
+            assert hashlib.sha256(dl.content).hexdigest() == env["sha256"]
+            with wave.open(io.BytesIO(dl.content), "rb") as wf:
+                assert wf.getframerate() == 48000
+                assert wf.getnchannels() == 2
+
+            listed = await client.get("/api/voices/voice_tv05/song-generations", headers=auth)
+            assert listed.status_code == 200
+            assert listed.json()["outcome"] == "ok"
+            assert len(listed.json()["jobs"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_tv06_phase3b_song_voice_cloned_two_stage_and_empty_instrumental(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TV-06: mode=voice_cloned runs ACE-Step -> BS-RoFormer -> SoulX-SVC -> ffmpeg with monotonic progress_seq and all 4 signed URLs."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
+    app = _build_app(tmp_path)
+    auth = {"Authorization": f"Bearer {TEST_TOKEN}"}
+
+    async with app.router.lifespan_context(app):
+        await _seed_voice(app, voice_id="voice_tv06", consented=True)
+        queue = app.state.event_bus.subscribe()
+
+        try:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+                resp = await client.post(
+                    "/api/voices/voice_tv06/song-generations",
+                    headers=auth,
+                    json={
+                        "lyrics": "[verse]\n霓虹燈下走過忠孝東路\n[chorus]\n用我的聲音唱出明天的光",
+                        "style_prompt": "Mandopop indie rock, clean electric guitar, 102 BPM",
+                        "duration_sec": 60,
+                        "mode": "voice_cloned",
+                        "composer_tier": "2b-turbo",
+                        "provider": "mock",
+                    },
+                )
+                assert resp.status_code == 202, resp.text
+                sjob_id = resp.json()["singing_job_id"]
+                await app.state.singing_song_facade.await_job(sjob_id, timeout_sec=60.0)
+
+                env = (await client.get(f"/api/singing-jobs/{sjob_id}", headers=auth)).json()
+                assert env["status"] == "ok"
+                assert env["outcome"] == "ok"
+                assert env["mode"] == "voice_cloned"
+                assert env["sample_rate"] == 48000
+                for key in ("mix_url", "vocals_url", "instrumental_url", "base_song_url"):
+                    assert env[key] and env[key].startswith("/blobs/"), f"missing {key}"
+                assert env["engine_chain"] == ["mock_ace_step", "mock_bs_roformer", "mock_soulx_singer", "ffmpeg-loudnorm"]
+
+                artifacts = await app.state.storage_bundle.singing_repo.list_artifacts("default", sjob_id)
+                assert {a.role for a in artifacts} == {
+                    "base_song",
+                    "raw_vocals",
+                    "instrumental",
+                    "converted_vocals",
+                    "mix",
+                }
+
+                # Verify mix WAV + SHA-256
+                mix_dl = await client.get(env["mix_url"])
+                assert mix_dl.status_code == 200
+                assert hashlib.sha256(mix_dl.content).hexdigest() == env["sha256"]
+                with wave.open(io.BytesIO(mix_dl.content), "rb") as wf:
+                    assert wf.getframerate() == 48000
+
+                # Verify monotonic SSE job_progress stages
+                events: list[dict[str, Any]] = []
+                while not queue.empty():
+                    ev_name, data = queue.get_nowait()
+                    if ev_name == "job_progress" and data.get("singing_job_id") == sjob_id:
+                        events.append(data)
+                stages = [e["stage"] for e in events]
+                seqs = [e["progress_seq"] for e in events]
+                assert stages == ["composing", "separating", "aligning", "converting", "mixing", "settled"]
+                assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs) and seqs[0] == 1
+
+                # Verify scratch directory cleaned in finally
+                scratch_root = resolve_singing_scratch_root()
+                assert not (scratch_root / sjob_id).exists()
+        finally:
+            app.state.event_bus.unsubscribe(queue)
+
+    # Pure-instrumental voice_cloned settles empty while preserving base_song_url
+    app_empty = _build_app(
+        tmp_path / "empty_case",
+        composer_router=ComposerRouter(
+            default_provider=ProviderName.MOCK,
+            providers={ProviderName.MOCK: MockSongComposerProvider(force_silent=True)},
+        ),
+    )
+    async with app_empty.router.lifespan_context(app_empty):
+        await _seed_voice(app_empty, voice_id="voice_tv06_inst", consented=True)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_empty), base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/voices/voice_tv06_inst/song-generations",
+                headers=auth,
+                json={
+                    "lyrics": "[verse]\n純音樂測試歌詞內容",
+                    "style_prompt": "Ambient piano instrumental",
+                    "duration_sec": 30,
+                    "mode": "voice_cloned",
+                    "provider": "mock",
+                },
+            )
+            assert resp.status_code == 202
+            sjob_id = resp.json()["singing_job_id"]
+            await app_empty.state.singing_song_facade.await_job(sjob_id, timeout_sec=60.0)
+            env = (await client.get(f"/api/singing-jobs/{sjob_id}", headers=auth)).json()
+            assert env["status"] == "empty"
+            assert env["outcome"] == "empty"
+            assert env["error_code"] == ErrorCode.SINGING_NO_VOCALS_DETECTED.value
+            assert env["mix_url"] is None
+            assert env["base_song_url"] and env["base_song_url"].startswith("/blobs/")
+
+
+@pytest.mark.asyncio
+async def test_tv07b_acestep_wire_contract_busy_timeout_no_fallback(tmp_path: Path) -> None:
+    """TV-07 (Phase 3B): LlmserverAceStepProvider /acestep/* wire contract, 409/503 -> SINGING_GPU_BUSY, timeout -> indeterminate, zero fallback."""
+    stereo_wav = _make_wav_bytes(sample_rate=48000, duration_sec=0.6, channels=2)
+    req = SongComposeRequest(
+        singing_job_id="sjob_acestep_wire",
+        lyrics="[verse]\n台北雨夜的燈火",
+        style_prompt="Mandopop ballad, 88 BPM",
+        duration_sec=45,
+        composer_tier="2b-turbo",
+        seed=42,
+    )
+
+    # 1. 409 WORKLOAD_INFLIGHT -> SINGING_GPU_BUSY (FAILED)
+    busy_409 = LlmserverAceStepProvider(
+        base_url="http://llmserver:8110",
+        poll_interval_sec=0.01,
+        transport=httpx.MockTransport(
+            lambda _r: httpx.Response(409, json={"error_code": "WORKLOAD_INFLIGHT", "error_message": "voxcpm busy"})
+        ),
+    )
+    with pytest.raises(RawTTSError) as exc_409:
+        await busy_409.compose(req)
+    assert exc_409.value.code == ErrorCode.SINGING_GPU_BUSY
+    assert exc_409.value.outcome == OutcomeClass.FAILED
+
+    # 2. 503 VRAM busy -> SINGING_GPU_BUSY (FAILED)
+    busy_503 = LlmserverAceStepProvider(
+        base_url="http://llmserver:8110",
+        poll_interval_sec=0.01,
+        transport=httpx.MockTransport(lambda _r: httpx.Response(503, json={"error_code": "SINGING_VRAM_BUSY"})),
+    )
+    with pytest.raises(RawTTSError) as exc_503:
+        await busy_503.compose(req)
+    assert exc_503.value.code == ErrorCode.SINGING_GPU_BUSY
+    assert exc_503.value.outcome == OutcomeClass.FAILED
+
+    # 3. Upstream timeout -> SINGING_UPSTREAM_TIMEOUT (INDETERMINATE), zero fallback
+    def timeout_handler(_r: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("acestep timed out")
+
+    timed_out = LlmserverAceStepProvider(
+        base_url="http://llmserver:8110",
+        poll_interval_sec=0.01,
+        transport=httpx.MockTransport(timeout_handler),
+    )
+    with pytest.raises(RawTTSError) as exc_to:
+        await timed_out.compose(req)
+    assert exc_to.value.code == ErrorCode.SINGING_UPSTREAM_TIMEOUT
+    assert exc_to.value.outcome == OutcomeClass.INDETERMINATE
+
+    # 4. Corrupt non-WAV audio -> 502 SINGING_COMPOSE_FAILED
+    def bad_audio_handler(r: httpx.Request) -> httpx.Response:
+        if r.url.path == "/acestep/release_task":
+            return httpx.Response(200, json={"data": {"task_id": "ace_bad_01"}})
+        if r.url.path == "/acestep/query_result":
+            return httpx.Response(200, json={"data": [{"task_id": "ace_bad_01", "status": 1, "result": [{"file": "bad.wav"}]}]})
+        if r.url.path == "/acestep/v1/audio":
+            return httpx.Response(200, content=b"NOT_A_WAV_FILE", headers={"content-type": "audio/wav"})
+        return httpx.Response(404)
+
+    bad_audio = LlmserverAceStepProvider(
+        base_url="http://llmserver:8110",
+        poll_interval_sec=0.01,
+        transport=httpx.MockTransport(bad_audio_handler),
+    )
+    with pytest.raises(RawTTSError) as exc_bad:
+        await bad_audio.compose(req)
+    assert exc_bad.value.code == ErrorCode.SINGING_COMPOSE_FAILED
+    assert exc_bad.value.http_status == 502
+
+    # 5. Full native async happy-path wire contract: /acestep/health -> release_task -> query_result -> v1/audio
+    seen: list[tuple[str, str]] = []
+    poll_count = {"n": 0}
+
+    def happy_handler(r: httpx.Request) -> httpx.Response:
+        seen.append((r.method, r.url.path))
+        if r.method == "GET" and r.url.path == "/acestep/health":
+            return httpx.Response(200, json={"status": "ok"})
+        if r.method == "POST" and r.url.path == "/acestep/release_task":
+            body = json.loads(r.content.decode("utf-8"))
+            assert body["lyrics"] == req.lyrics
+            assert body["prompt"] == req.style_prompt
+            assert body["audio_duration"] == 45
+            return httpx.Response(200, json={"data": {"task_id": "ace_01"}})
+        if r.method == "POST" and r.url.path == "/acestep/query_result":
+            poll_count["n"] += 1
+            if poll_count["n"] == 1:
+                return httpx.Response(200, json={"data": [{"task_id": "ace_01", "status": 0}]})
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "task_id": "ace_01",
+                            "status": 1,
+                            "vram_peak_mb": 7400,
+                            "result": json.dumps([{"file": "/outputs/ace_01.wav"}]),
+                        }
+                    ]
+                },
+            )
+        if r.method == "GET" and r.url.path == "/acestep/v1/audio":
+            assert r.url.params.get("path") == "/outputs/ace_01.wav"
+            return httpx.Response(200, content=stereo_wav, headers={"content-type": "audio/wav"})
+        return httpx.Response(404)
+
+    ok_provider = LlmserverAceStepProvider(
+        base_url="http://llmserver:8110",
+        poll_interval_sec=0.01,
+        transport=httpx.MockTransport(happy_handler),
+    )
+    assert (await ok_provider.health())["ready"] is True
+    res = await ok_provider.compose(req)
+    assert res.driver_id == "ace_step"
+    assert res.sample_rate == 48000
+    assert res.vram_peak_mb == 7400
+    assert ("POST", "/acestep/release_task") in seen
+    assert ("POST", "/acestep/query_result") in seen
+    assert ("GET", "/acestep/v1/audio") in seen
+
+    # 6. DginfraAceStepProvider fails loudly with 501 SINGING_PROVIDER_UNCONFIGURED when unconfigured
+    dg = DginfraAceStepProvider(endpoint_url="")
+    with pytest.raises(RawTTSError) as exc_dg:
+        await dg.compose(req)
+    assert exc_dg.value.code == ErrorCode.SINGING_PROVIDER_UNCONFIGURED
+    assert exc_dg.value.http_status == 501
+
+
+@pytest.mark.asyncio
+async def test_tv08b_mcp_tts_compose_song_zero_base64_and_phase3c_rvc_501(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TV-08 (Phase 3B): MCP tts_compose_song returns all 4 signed URLs with zero Base64, and rvc-v2 checkpoint fails 501."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
+    app = _build_app(tmp_path)
+    auth = {"Authorization": f"Bearer {TEST_TOKEN}"}
+
+    async with app.router.lifespan_context(app):
+        rvc_ckpt_id = await _seed_voice(app, voice_id="voice_tv08b", consented=True, with_rvc_checkpoint=True)
+        assert rvc_ckpt_id is not None
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            rvc_resp = await client.post(
+                "/api/voices/voice_tv08b/song-generations",
+                headers=auth,
+                json={
+                    "lyrics": "[verse]\n測試 Phase 3C rvc-v2 攔截",
+                    "style_prompt": "Taiwanese indie pop",
+                    "duration_sec": 30,
+                    "mode": "voice_cloned",
+                    "checkpoint_id": rvc_ckpt_id,
+                },
+            )
+            assert rvc_resp.status_code == 501
+            assert rvc_resp.json()["error_code"] == ErrorCode.SINGING_ENGINE_NOT_IMPLEMENTED.value
+
+            mcp_res = await _mcp_call(
+                client,
+                "tts_compose_song",
+                {
+                    "voice_id": "voice_tv08b",
+                    "lyrics": "[verse]\n霓虹燈下走過忠孝東路\n[chorus]\n用我的聲音唱出明天的光",
+                    "style_prompt": "Mandopop indie rock, clean electric guitar, 102 BPM",
+                    "duration_sec": 45,
+                    "mode": "voice_cloned",
+                    "composer_tier": "2b-turbo",
+                    "provider": "mock",
+                },
+            )
+            assert "result" in mcp_res, mcp_res
+            text_blocks = [c["text"] for c in mcp_res["result"]["content"] if c.get("type") == "text"]
+            payload = json.loads(text_blocks[0])
+            assert payload["outcome"] == "ok"
+            assert payload["mode"] == "voice_cloned"
+            for key in ("mix_url", "vocals_url", "instrumental_url", "base_song_url"):
+                assert payload[key] and payload[key].startswith("/blobs/"), f"missing {key}"
+            assert payload["sample_rate"] == 48000
+            assert len(payload["sha256"]) == 64
+            raw_dump = json.dumps(mcp_res)
+            assert "UklGR" not in raw_dump
             assert len(raw_dump) < 4096
