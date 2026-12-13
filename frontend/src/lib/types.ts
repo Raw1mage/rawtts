@@ -129,6 +129,13 @@ export interface InviteUploadResponse {
   transcript_auto_generated?: boolean;
 }
 
+export interface VoiceTranscribePreviewResponse {
+  outcome: "ok" | "empty";
+  transcript: string;
+  provider: string;
+  duration_ms: number;
+}
+
 export interface PublishVoiceResponse {
   voice: VoiceProfile;
   release_version: number;

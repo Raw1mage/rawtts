@@ -19,6 +19,7 @@ import type {
   VoiceSampleRecord,
 } from "@/lib/types";
 import type { LiveAudioTelemetry } from "@/lib/wav-recorder";
+import { LiveRecordControl } from "./LiveRecordControl";
 
 interface GuidedPromptBankTabProps {
   voice: VoiceProfile;
@@ -396,69 +397,33 @@ export function GuidedPromptBankTab({
               {activePrompt.script}
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 8,
-                flexWrap: "wrap",
-              }}
+            <LiveRecordControl
+              recording={recording}
+              disabled={submitting || sampleActionBusy}
+              telemetry={telemetry}
+              idleLabel={audioBlob || activeSavedSample ? "重錄本題" : "開始錄音"}
+              idleHint="建議前後保留約 1 秒安靜停頓、一口氣自然唸完"
+              onStart={() => void onStartRecord()}
+              onStop={() => void onStopRecord()}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                {!recording ? (
-                  <button
-                    type="button"
-                    className="action-btn action-btn-primary"
-                    disabled={submitting || sampleActionBusy}
-                    onClick={() => void onStartRecord()}
-                  >
-                    {audioBlob || activeSavedSample ? "重錄本題" : "開始錄音"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="action-btn action-btn-danger"
-                    onClick={() => void onStopRecord()}
-                  >
-                    停止錄音 ({telemetry.durationSec.toFixed(1)}s)
-                  </button>
-                )}
-
-                <label
-                  className="action-btn"
-                  style={{
-                    cursor: busy ? "not-allowed" : "pointer",
-                    opacity: busy ? 0.45 : 1,
-                  }}
-                >
-                  改上傳本題音檔
-                  <input
-                    type="file"
-                    accept=".wav,audio/wav"
-                    disabled={busy}
-                    style={{ display: "none" }}
-                    onChange={(e) => void onFileChange(e)}
-                  />
-                </label>
-              </div>
-
-              <span
-                className="cell-subline"
+              <label
+                className="action-btn"
                 style={{
-                  color:
-                    recording && telemetry.clipping
-                      ? "var(--err)"
-                      : recording && telemetry.durationSec > 15
-                        ? "var(--warn)"
-                        : undefined,
+                  minHeight: 44,
+                  cursor: busy ? "not-allowed" : "pointer",
+                  opacity: busy ? 0.45 : 1,
                 }}
               >
-                {recording
-                  ? `錄音中 ${telemetry.durationSec.toFixed(1)}s · 峰值 ${telemetry.peakDbfs.toFixed(1)} dBFS${telemetry.clipping ? " (過大爆音!)" : telemetry.durationSec > 15 ? " (已超過 15s，建議簡短即可)" : ""}`
-                  : "建議前後保留約 1 秒安靜停頓、一口氣自然唸完"}
-              </span>
-            </div>
+                改上傳本題音檔
+                <input
+                  type="file"
+                  accept=".wav,audio/wav"
+                  disabled={busy}
+                  style={{ display: "none" }}
+                  onChange={(e) => void onFileChange(e)}
+                />
+              </label>
+            </LiveRecordControl>
 
             {previewUrl && audioBlob && (
               <div

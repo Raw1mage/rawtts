@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
-import { IconMic } from "@/components/Icons";
+import { LiveRecordControl } from "@/components/LiveRecordControl";
 import {
   ApiError,
   formatAudioApiError,
@@ -10,6 +10,10 @@ import {
   resolveBlobUrl,
   uploadInviteAudio,
 } from "@/lib/api";
+import {
+  BrowserSpeechRecognizer,
+  isSpeechRecognitionSupported,
+} from "@/lib/speech-recognition";
 import type { InvitePublicInfo, InviteUploadResponse } from "@/lib/types";
 import {
   inspectWavFile,
@@ -110,12 +114,47 @@ export default function InviteRecorderPage() {
   const [recordStyle, setRecordStyle] = useState<"free" | "script">("free");
   const [referenceRec, setReferenceRec] = useState<RecordedWav | null>(null);
   const [refTranscript, setRefTranscript] = useState("");
+  const [speechSupported] = useState(() => isSpeechRecognitionSupported());
+  const [speechInterim, setSpeechInterim] = useState("");
+  const recognizerRef = useRef<BrowserSpeechRecognizer | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [uploadResult, setUploadResult] = useState<InviteUploadResponse | null>(
     null,
   );
+
+  useEffect(() => {
+    if (recordStyle !== "free" || !recording) {
+      return;
+    }
+    setRefTranscript("");
+    if (!speechSupported) {
+      return;
+    }
+    const rec = new BrowserSpeechRecognizer();
+    recognizerRef.current = rec;
+    rec.start({
+      onUpdate: (finalText, interimText) => {
+        setRefTranscript(finalText);
+        setSpeechInterim(interimText);
+      },
+      onError: () => {
+        setSpeechInterim("");
+      },
+      onEnd: () => {
+        setSpeechInterim("");
+      },
+    });
+
+    return () => {
+      rec.stop();
+      if (recognizerRef.current === rec) {
+        recognizerRef.current = null;
+      }
+      setSpeechInterim("");
+    };
+  }, [recordStyle, recording, speechSupported]);
 
   useEffect(() => {
     if (!token) return;
@@ -309,29 +348,16 @@ export default function InviteRecorderPage() {
                 </div>
               )}
 
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {recording ? (
-                  <button
-                    type="button"
-                    className="action-btn action-btn-primary"
-                    style={{ background: "var(--err)", borderColor: "var(--err)" }}
-                    onClick={() => void handleStopRecording()}
-                  >
-                    停止樣本錄音
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="action-btn action-btn-primary"
-                    disabled={submitting}
-                    onClick={() => void handleStartRecording()}
-                  >
-                    <IconMic size={14} />
-                    <span>{referenceRec ? "重錄語音樣本" : "開始錄製語音樣本"}</span>
-                  </button>
-                )}
-
-                <label className="action-btn" style={{ cursor: "pointer" }}>
+              <LiveRecordControl
+                recording={recording}
+                disabled={submitting}
+                telemetry={liveTelemetry}
+                idleLabel={referenceRec ? "重錄語音樣本" : "開始錄製語音樣本"}
+                idleHint="建議前後保留約 1 秒安靜停頓、距離麥克風 15–20 cm"
+                onStart={() => void handleStartRecording()}
+                onStop={() => void handleStopRecording()}
+              >
+                <label className="action-btn" style={{ minHeight: 44, cursor: "pointer" }}>
                   <span>上傳 .wav 檔案</span>
                   <input
                     type="file"
@@ -342,11 +368,8 @@ export default function InviteRecorderPage() {
                     }
                   />
                 </label>
-              </div>
+              </LiveRecordControl>
 
-              {recording && (
-                <MeterPanel label="即時收音監測" telemetry={liveTelemetry} />
-              )}
               {referenceRec && !recording && (
                 <>
                   <MeterPanel
@@ -372,6 +395,15 @@ export default function InviteRecorderPage() {
                   value={refTranscript}
                   onChange={(e) => setRefTranscript(e.target.value)}
                 />
+                {recordStyle === "free" && recording && (
+                  <span className="cell-subline">
+                    {speechSupported
+                      ? speechInterim
+                        ? `即時語音辨識中：${speechInterim}`
+                        : "即時語音辨識中..."
+                      : "瀏覽器不支援即時辨識，送出後將自動以 Whisper 轉寫"}
+                  </span>
+                )}
               </label>
 
               {submitError && (

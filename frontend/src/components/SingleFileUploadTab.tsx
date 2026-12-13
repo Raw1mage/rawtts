@@ -1,9 +1,18 @@
 "use client";
 
-import React, { useState } from "react";
-import { formatAudioApiError, uploadVoiceSample } from "@/lib/api";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  formatAudioApiError,
+  transcribeVoicePreview,
+  uploadVoiceSample,
+} from "@/lib/api";
+import {
+  BrowserSpeechRecognizer,
+  isSpeechRecognitionSupported,
+} from "@/lib/speech-recognition";
 import type { VoiceProfile } from "@/lib/types";
 import type { LiveAudioTelemetry } from "@/lib/wav-recorder";
+import { LiveRecordControl } from "./LiveRecordControl";
 
 export const DEFAULT_TRAINING_SCRIPT_LINES: string[] = [
   "大家好，今天是星期三，氣溫大約二十四度，非常適合在安靜的室內測試麥克風與語音品質。",
@@ -60,7 +69,127 @@ export function SingleFileUploadTab({
   const [singleTranscript, setSingleTranscript] = useState(
     voice.ref_transcript?.trim() || "",
   );
+  const [speechSupported] = useState(() => isSpeechRecognitionSupported());
+  const [speechInterim, setSpeechInterim] = useState("");
+  const [transcribingPreview, setTranscribingPreview] = useState(false);
+  const [previewStatus, setPreviewStatus] = useState<string | null>(null);
+
+  const recognizerRef = useRef<BrowserSpeechRecognizer | null>(null);
+  const userEditedAfterStopRef = useRef(false);
+  const pendingPreviewRef = useRef(false);
+  const prevBlobRef = useRef<Blob | null>(null);
+  const activeBlobRef = useRef<Blob | null>(null);
+  const mountedRef = useRef(true);
+
   const isRecordMode = mode === "free_record" || mode === "script_record";
+  activeBlobRef.current = audioBlob;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recognizerRef.current?.stop();
+      recognizerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "free_record" || !recording) {
+      return;
+    }
+    setPreviewStatus(null);
+    setSingleTranscript("");
+    userEditedAfterStopRef.current = false;
+
+    if (!speechSupported) {
+      return;
+    }
+    const rec = new BrowserSpeechRecognizer();
+    recognizerRef.current = rec;
+    rec.start({
+      onUpdate: (finalText, interimText) => {
+        setSingleTranscript(finalText);
+        setSpeechInterim(interimText);
+      },
+      onError: () => {
+        setSpeechInterim("");
+      },
+      onEnd: () => {
+        setSpeechInterim("");
+      },
+    });
+
+    return () => {
+      rec.stop();
+      if (recognizerRef.current === rec) {
+        recognizerRef.current = null;
+      }
+      setSpeechInterim("");
+    };
+  }, [mode, recording, speechSupported]);
+
+  async function runPreviewTranscribe(
+    blob: Blob,
+    options: { respectManualEdit: boolean },
+  ) {
+    setTranscribingPreview(true);
+    setPreviewStatus("Whisper 精準轉寫校準中...");
+    try {
+      const res = await transcribeVoicePreview(tenantId, blob);
+      if (!mountedRef.current || activeBlobRef.current !== blob) return;
+      if (res.outcome === "ok" && res.transcript.trim()) {
+        if (!options.respectManualEdit || !userEditedAfterStopRef.current) {
+          setSingleTranscript(res.transcript.trim());
+          setPreviewStatus("已自動轉寫，可直接編輯校準後送出");
+        } else {
+          setPreviewStatus("已保留您的手動編輯內容");
+        }
+      } else {
+        setPreviewStatus(null);
+      }
+    } catch {
+      if (mountedRef.current && activeBlobRef.current === blob) {
+        setPreviewStatus(null);
+      }
+    } finally {
+      if (mountedRef.current && activeBlobRef.current === blob) {
+        setTranscribingPreview(false);
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (mode !== "free_record") {
+      pendingPreviewRef.current = false;
+      prevBlobRef.current = audioBlob;
+      return;
+    }
+
+    if (recording) {
+      pendingPreviewRef.current = true;
+      prevBlobRef.current = audioBlob;
+      return;
+    }
+
+    const blobChanged = audioBlob !== null && audioBlob !== prevBlobRef.current;
+    if (pendingPreviewRef.current && blobChanged && audioBlob) {
+      pendingPreviewRef.current = false;
+      prevBlobRef.current = audioBlob;
+      userEditedAfterStopRef.current = false;
+      void runPreviewTranscribe(audioBlob, { respectManualEdit: true });
+      return;
+    }
+
+    if (!audioBlob) {
+      pendingPreviewRef.current = false;
+      prevBlobRef.current = null;
+      setTranscribingPreview(false);
+      setPreviewStatus(null);
+    } else {
+      prevBlobRef.current = audioBlob;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, audioBlob, mode]);
 
   async function handleSingleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -151,69 +280,70 @@ export function SingleFileUploadTab({
                 ? "逐字稿（選填：留空送出將自動轉寫）"
                 : "實際唸出的逐字稿（選填：留空送出將自動轉寫）"}
             </span>
-            {(mode === "upload" || mode === "script_record") && (
-              <button
-                type="button"
-                className="action-btn"
-                style={{ height: 28, fontSize: 12, padding: "0 8px" }}
-                onClick={() => setSingleTranscript(DEFAULT_TRAINING_SCRIPT_TEXT)}
-              >
-                帶入範本朗讀稿
-              </button>
-            )}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              {mode === "free_record" && audioBlob && !recording && !submitting && (
+                <button
+                  type="button"
+                  className="action-btn"
+                  style={{ height: 28, fontSize: 12, padding: "0 8px" }}
+                  disabled={transcribingPreview}
+                  onClick={() =>
+                    void runPreviewTranscribe(audioBlob, {
+                      respectManualEdit: false,
+                    })
+                  }
+                >
+                  {transcribingPreview ? "辨識中..." : "重新辨識"}
+                </button>
+              )}
+              {(mode === "upload" || mode === "script_record") && (
+                <button
+                  type="button"
+                  className="action-btn"
+                  style={{ height: 28, fontSize: 12, padding: "0 8px" }}
+                  onClick={() => setSingleTranscript(DEFAULT_TRAINING_SCRIPT_TEXT)}
+                >
+                  帶入範本朗讀稿
+                </button>
+              )}
+            </div>
           </div>
           <textarea
             className="textarea-ctrl textarea-script"
             rows={mode === "free_record" ? 3 : 6}
             placeholder="選填：留空送出將自動轉寫（若手動填寫請與實際說話內容一致）"
             value={singleTranscript}
-            onChange={(e) => setSingleTranscript(e.target.value)}
+            onChange={(e) => {
+              if (!recording) {
+                userEditedAfterStopRef.current = true;
+              }
+              setSingleTranscript(e.target.value);
+            }}
           />
+          {mode === "free_record" && (
+            <div className="cell-subline">
+              {recording
+                ? speechSupported
+                  ? speechInterim
+                    ? `即時語音辨識中：${speechInterim}`
+                    : "即時語音辨識中..."
+                  : "瀏覽器不支援即時辨識，停止錄音後將自動以 Whisper 轉寫"
+                : previewStatus}
+            </div>
+          )}
         </div>
       </div>
 
       {isRecordMode ? (
-        <div
-          style={{
-            border: "1px solid var(--border)",
-            padding: 12,
-            background: "var(--surface-2)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            {!recording ? (
-              <button
-                type="button"
-                className="action-btn action-btn-primary"
-                onClick={() => void onStartRecord()}
-              >
-                開始錄音
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="action-btn action-btn-danger"
-                onClick={() => void onStopRecord()}
-              >
-                停止錄音 ({telemetry.durationSec.toFixed(1)}s)
-              </button>
-            )}
-
-            <span className="cell-subline">
-              {recording
-                ? `錄音中 ${telemetry.durationSec.toFixed(1)}s · 峰值 ${telemetry.peakDbfs.toFixed(1)} dBFS${telemetry.clipping ? " (過大爆音!)" : ""}`
-                : "建議前後保留約 1 秒安靜停頓、距離麥克風 15–20 cm"}
-            </span>
-          </div>
-        </div>
+        <LiveRecordControl
+          recording={recording}
+          disabled={submitting}
+          telemetry={telemetry}
+          idleLabel="開始錄音"
+          idleHint="建議前後保留約 1 秒安靜停頓、距離麥克風 15–20 cm"
+          onStart={() => void onStartRecord()}
+          onStop={() => void onStopRecord()}
+        />
       ) : (
         <div
           style={{

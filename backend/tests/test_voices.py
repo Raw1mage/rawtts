@@ -639,3 +639,121 @@ def test_resolve_default_voice_asr_provider_offline_guards(monkeypatch: pytest.M
     provider = resolve_default_voice_asr_provider(default_provider=ProviderName.HTTP_WORKER)
     assert provider is not None
     assert provider.name == "faster-whisper"
+
+
+def test_transcribe_preview_success_stateless_and_scratch_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
+    mock_asr = MockAsrProvider(
+        handler=lambda _wav_path, _n: TranscriptResult(
+            transcript="  這是送出前預覽轉寫的繁體中文逐字稿。  ",
+            confidence=0.97,
+            language="zh-TW",
+            provider="mock",
+        )
+    )
+    app, _voice_svc, ingest_svc, _pub = _build_test_app(tmp_path, auto_asr_provider=mock_asr)
+    client = TestClient(app)
+    blob_root = tmp_path / "blobs"
+    blobs_before = sorted(p.relative_to(blob_root) for p in blob_root.rglob("*") if p.is_file())
+
+    ref_wav = _synth_pcm16_wav(3.0, speech_amp=0.3, noise_amp=0.001)
+    resp = client.post(
+        "/api/voices/transcribe-preview",
+        headers={"X-Tenant-Id": "t1"},
+        files={"audio": ("recording.wav", ref_wav, "audio/wav")},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["outcome"] == "ok"
+    assert body["transcript"] == "這是送出前預覽轉寫的繁體中文逐字稿。"
+    assert body["provider"] == "mock"
+    assert isinstance(body["duration_ms"], int) and body["duration_ms"] >= 0
+
+    # Strictly stateless: zero voices created, zero blobs written, zero scratch WAVs left
+    voices_after = client.get("/api/voices", headers={"X-Tenant-Id": "t1"}).json()["voices"]
+    assert voices_after == []
+    blobs_after = sorted(p.relative_to(blob_root) for p in blob_root.rglob("*") if p.is_file())
+    assert blobs_after == blobs_before
+    scratch_dir = tmp_path / "xdg_cache" / "scratch" / "rawtts-voice-asr"
+    assert list(scratch_dir.glob("*.wav")) == []
+    assert ingest_svc.auto_asr_provider is mock_asr
+
+
+def test_transcribe_preview_degrades_to_empty_when_asr_missing_or_failing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
+    ref_wav = _synth_pcm16_wav(2.5, speech_amp=0.3, noise_amp=0.001)
+
+    # 1. ASR provider is None -> 200 empty, never 500
+    app_none, _, _, _ = _build_test_app(tmp_path / "none_asr", auto_asr_provider=None)
+    client_none = TestClient(app_none)
+    r1 = client_none.post(
+        "/api/voices/transcribe-preview",
+        headers={"X-Tenant-Id": "t1"},
+        files={"audio": ("rec.wav", ref_wav, "audio/wav")},
+    )
+    assert r1.status_code == 200, r1.text
+    b1 = r1.json()
+    assert b1["outcome"] == "empty"
+    assert b1["transcript"] == ""
+    assert b1["provider"] == "none"
+    assert isinstance(b1["duration_ms"], int) and b1["duration_ms"] >= 0
+
+    # 2. ASR provider raises an exception -> 200 empty, never 500
+    class FailingPreviewAsr:
+        name = "failing-preview-asr"
+
+        async def transcribe_clip(self, wav_path: Path, **_kwargs: object) -> TranscriptResult:
+            raise RuntimeError("simulated preview asr crash")
+
+    app_fail, _, _, _ = _build_test_app(
+        tmp_path / "fail_asr", auto_asr_provider=FailingPreviewAsr()
+    )
+    client_fail = TestClient(app_fail)
+    r2 = client_fail.post(
+        "/api/voices/transcribe-preview",
+        headers={"X-Tenant-Id": "t1"},
+        files={"audio": ("rec.wav", ref_wav, "audio/wav")},
+    )
+    assert r2.status_code == 200, r2.text
+    b2 = r2.json()
+    assert b2["outcome"] == "empty"
+    assert b2["transcript"] == ""
+    assert b2["provider"] == "failing-preview-asr"
+    assert isinstance(b2["duration_ms"], int) and b2["duration_ms"] >= 0
+
+
+def test_transcribe_preview_input_bounds_empty_400_and_oversized_413(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    auto_asr_mod = importlib.import_module("app.voices.auto_asr")
+    voice_router_mod = importlib.import_module("app.voices.router")
+
+    assert auto_asr_mod.MAX_PREVIEW_AUDIO_BYTES == 25 * 1024 * 1024
+
+    app, _, _, _ = _build_test_app(tmp_path, auto_asr_provider=None)
+    client = TestClient(app)
+
+    # Empty upload -> 400
+    r_empty = client.post(
+        "/api/voices/transcribe-preview",
+        headers={"X-Tenant-Id": "t1"},
+        files={"audio": ("empty.wav", b"", "audio/wav")},
+    )
+    assert r_empty.status_code == 400, r_empty.text
+    assert r_empty.json()["error_code"] == ErrorCode.AUDIO_FORMAT_UNSUPPORTED.value
+
+    # Oversized upload -> 413 (guarded via bounded read + max_bytes check)
+    monkeypatch.setattr(voice_router_mod, "MAX_PREVIEW_AUDIO_BYTES", 1024)
+    r_big = client.post(
+        "/api/voices/transcribe-preview",
+        headers={"X-Tenant-Id": "t1"},
+        files={"audio": ("huge.wav", b"x" * 2048, "audio/wav")},
+    )
+    assert r_big.status_code == 413, r_big.text
+    assert r_big.json()["error_code"] == ErrorCode.IMPORT_TOO_LARGE.value

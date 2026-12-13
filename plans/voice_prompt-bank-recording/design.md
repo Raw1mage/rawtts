@@ -42,9 +42,15 @@ The 8-Prompt Voice Recording & Multi-Style Reference Bank extends RawTTS's A1 (V
 - **Choice**: `DirectSampleModal` exposes four peer task tabs ordered by simplicity — 「無稿直錄」(default) → 「照稿朗讀」 → 「題組錄製（8 題）」 → 「上傳音檔」 — and `SingleFileUploadTab` accepts a controlled `mode="free_record" | "script_record" | "upload"` prop. The previous three-level nesting (modal tab 「單檔上傳（進階）」 → source toggle 麥克風/上傳 → style toggle 無稿/照稿) is removed.
 - **Rationale**: BR_20261213_tab — 「無稿直錄」hidden under an "upload" tab mislabels the task (it is mic recording, not file upload) and forces two extra clicks before the fastest onboarding path. Peer task tabs make each entry point self-describing; the single-file transcript state is preserved across `free_record` / `script_record` / `upload` mode switches.
 
+### DD-7: Classic Single-Button Waveform Recorder & Hybrid Pre-Submit ASR Calibration (BR_20261213_visual_feedback, 2026-12-13)
+- **Choice**:
+  1. Standardize recording controls across Studio and Invite surfaces around a classic red single-button record/stop toggle paired with a real-time audio waveform visualizer (`LiveRecordControl`).
+  2. Provide hybrid free-form speech recognition & pre-submit calibration: live browser Web Speech API streaming during active recording combined with a stateless server-side preview transcription endpoint (`POST /api/voices/transcribe-preview`, delegating to `auto_transcribe_wav_bytes` / `faster-whisper` with `25 MiB` cap, zero DB/blob writes, and non-blocking `outcome: "ok" | "empty"` response) triggered immediately after recording stops so users can inspect and edit the transcript before submitting.
+- **Rationale**: BR_20261213_visual_feedback — live waveform feedback confirms microphone capture immediately, and pre-submit server-side ASR preview lets speakers verify and correct Traditional Chinese transcripts before committing the voice sample.
+
 ## Code Anchors
 
-- `backend/app/voices/auto_asr.py` (`auto_transcribe_wav_bytes`, `resolve_default_voice_asr_provider`)
+- `backend/app/voices/auto_asr.py` (`auto_transcribe_wav_bytes`, `transcribe_preview_audio`, `resolve_default_voice_asr_provider`)
 
 - `backend/app/voices/prompt_sets.py` (`PROMPT_SET_VERSION`, `PROMPT_SET_V1`, `get_prompt_by_id`)
 - `backend/app/models.py` (`VoiceSample`)

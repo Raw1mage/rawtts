@@ -39,6 +39,7 @@ import type {
   VoiceSampleListResponse,
   VoiceSampleRecord,
   VoiceStatus,
+  VoiceTranscribePreviewResponse,
 } from "./types";
 
 const TENANT_STORAGE_KEY = "rawtts_tenant_id_v1";
@@ -388,6 +389,22 @@ export function uploadVoiceSample(
   }
   return requestJson<InviteUploadResponse>(
     `/api/voices/${encodeURIComponent(voiceId)}/upload`,
+    {
+      method: "POST",
+      tenantId,
+      formData: form,
+    },
+  );
+}
+
+export function transcribeVoicePreview(
+  tenantId: string,
+  audioBlob: Blob,
+): Promise<VoiceTranscribePreviewResponse> {
+  const form = new FormData();
+  form.append("audio", audioBlob, "preview.wav");
+  return requestJson<VoiceTranscribePreviewResponse>(
+    "/api/voices/transcribe-preview",
     {
       method: "POST",
       tenantId,

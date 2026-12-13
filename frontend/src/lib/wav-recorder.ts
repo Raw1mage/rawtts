@@ -5,6 +5,48 @@ export interface LiveAudioTelemetry {
   snrDb: number;
   clipping: boolean;
   durationSec: number;
+  waveform: number[];
+}
+
+const WAVEFORM_BINS = 40;
+
+function computeFrameWaveform(samples: Float32Array, bins = WAVEFORM_BINS): number[] {
+  const out = new Array<number>(bins).fill(0);
+  if (samples.length === 0) return out;
+  const step = Math.max(1, Math.floor(samples.length / bins));
+  for (let b = 0; b < bins; b += 1) {
+    const start = b * step;
+    const end = b === bins - 1 ? samples.length : Math.min(samples.length, start + step);
+    let peak = 0;
+    for (let i = start; i < end; i += 1) {
+      const abs = Math.abs(samples[i]);
+      if (abs > peak) peak = abs;
+    }
+    const normalized = Math.min(1, Math.pow(peak * 3.2, 0.72));
+    out[b] = Number(normalized.toFixed(3));
+  }
+  return out;
+}
+
+function computeChunksWaveform(chunks: Float32Array[], bins = WAVEFORM_BINS): number[] {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  if (total === 0) return new Array<number>(bins).fill(0);
+  const out = new Array<number>(bins).fill(0);
+  const binSize = Math.max(1, Math.floor(total / bins));
+  let globalIdx = 0;
+  for (const c of chunks) {
+    for (let i = 0; i < c.length; i += 1) {
+      const b = Math.min(bins - 1, Math.floor(globalIdx / binSize));
+      const abs = Math.abs(c[i]);
+      if (abs > out[b]) out[b] = abs;
+      globalIdx += 1;
+    }
+  }
+  for (let b = 0; b < bins; b += 1) {
+    out[b] = Number(Math.min(1, Math.pow(out[b] * 3.2, 0.72)).toFixed(3));
+  }
+  return out;
 }
 
 export interface RecordedWav {
@@ -144,6 +186,7 @@ export class WebAudioWavRecorder {
         snrDb: Number(snrDb.toFixed(1)),
         clipping: peak >= 0.99,
         durationSec: Number(durationSec.toFixed(2)),
+        waveform: computeFrameWaveform(copy),
       });
     };
 
@@ -200,6 +243,7 @@ export class WebAudioWavRecorder {
         snrDb: Number(snrDb.toFixed(1)),
         clipping: this.clippedEver,
         durationSec: Number(durationSec.toFixed(2)),
+        waveform: computeChunksWaveform(this.chunks),
       },
     };
   }
@@ -261,6 +305,7 @@ export async function inspectWavFile(file: File): Promise<RecordedWav> {
       snrDb: Number(Math.max(0, rmsDbfs - -52).toFixed(1)),
       clipping: peak >= 0.99,
       durationSec: Number(durationSec.toFixed(2)),
+      waveform: new Array<number>(WAVEFORM_BINS).fill(0),
     },
   };
 }

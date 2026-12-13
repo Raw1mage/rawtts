@@ -219,6 +219,14 @@ class AudioIngestService:
         self._auto_asr = auto_asr_provider
         self._auto_asr_timeout_sec = auto_asr_timeout_sec
 
+    @property
+    def auto_asr_provider(self) -> AsrProvider | None:
+        return self._auto_asr
+
+    @property
+    def auto_asr_timeout_sec(self) -> float | None:
+        return self._auto_asr_timeout_sec
+
     async def ingest_clip(
         self,
         raw_token: str,

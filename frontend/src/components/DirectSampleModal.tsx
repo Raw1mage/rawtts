@@ -40,6 +40,7 @@ const INITIAL_TELEMETRY: LiveAudioTelemetry = {
   noiseFloorDbfs: -96,
   snrDb: 0,
   clipping: false,
+  waveform: [],
 };
 
 export function DirectSampleModal({

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.errors import RawTTSError
 from app.models import LanguageTag, SampleReviewStatus, VoiceSample, VoiceStatus
+from app.voices.auto_asr import MAX_PREVIEW_AUDIO_BYTES, transcribe_preview_audio
 from app.voices.ingest import AudioIngestService
 from app.voices.prompt_sets import PROMPT_SET_V1, PROMPT_SET_VERSION, get_prompt_by_id, list_prompt_dicts
 from app.voices.publisher import VoicePublisher
@@ -112,6 +113,24 @@ def create_voice_router(
                 "prompts": list_prompt_dicts(),
             },
         )
+
+    @api.post("/voices/transcribe-preview", dependencies=protected_deps)
+    async def transcribe_voice_preview(
+        audio: Annotated[UploadFile, File(...)],
+        x_tenant_id: Annotated[str | None, Header()] = None,
+    ) -> JSONResponse:
+        _ = (x_tenant_id or default_tenant).strip() or default_tenant
+        try:
+            audio_bytes = await audio.read(MAX_PREVIEW_AUDIO_BYTES + 1)
+            payload = await transcribe_preview_audio(
+                audio_bytes,
+                asr_provider=ingest_service.auto_asr_provider,
+                max_bytes=MAX_PREVIEW_AUDIO_BYTES,
+                timeout_sec=ingest_service.auto_asr_timeout_sec,
+            )
+            return JSONResponse(status_code=200, content=payload)
+        except RawTTSError as exc:
+            return _error_response(exc)
 
     @api.get("/voices/{voice_id}", dependencies=protected_deps)
     async def get_voice(

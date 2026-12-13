@@ -6,7 +6,9 @@ import asyncio
 import logging
 import os
 import secrets
+import time
 from pathlib import Path
+from typing import Any
 
 from app.corpus.asr import (
     ZH_TW_INITIAL_PROMPT,
@@ -14,11 +16,13 @@ from app.corpus.asr import (
     AsrRouter,
     FasterWhisperAsrProvider,
 )
+from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import ProviderName
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_VOICE_ASR_TIMEOUT_SEC = 30.0
+MAX_PREVIEW_AUDIO_BYTES = 25 * 1024 * 1024
 _FALSY_FLAGS = frozenset({"0", "false", "off", "disabled", "none", "no"})
 _TRUTHY_FLAGS = frozenset({"1", "true", "on", "enabled", "yes"})
 
@@ -131,3 +135,46 @@ async def auto_transcribe_wav_bytes(
                 wav_path.unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+async def transcribe_preview_audio(
+    audio_bytes: bytes,
+    *,
+    asr_provider: AsrProvider | None,
+    max_bytes: int = MAX_PREVIEW_AUDIO_BYTES,
+    timeout_sec: float | None = None,
+) -> dict[str, Any]:
+    """Stateless preview transcription with input bounds and non-blocking empty degradation."""
+    if not audio_bytes:
+        raise RawTTSError(
+            ErrorCode.AUDIO_FORMAT_UNSUPPORTED,
+            "Audio payload is empty",
+            http_status=400,
+            outcome=OutcomeClass.FAILED,
+        )
+    if len(audio_bytes) > max_bytes:
+        raise RawTTSError(
+            ErrorCode.IMPORT_TOO_LARGE,
+            f"Audio payload exceeds maximum preview size ({max_bytes // (1024 * 1024)} MiB)",
+            http_status=413,
+            outcome=OutcomeClass.FAILED,
+        )
+
+    started = time.monotonic()
+    transcript, generated = await auto_transcribe_wav_bytes(
+        audio_bytes,
+        asr_provider=asr_provider,
+        timeout_sec=timeout_sec,
+    )
+    duration_ms = int((time.monotonic() - started) * 1000)
+    provider_name = (
+        str(getattr(asr_provider, "name", "none") or "none")
+        if asr_provider is not None
+        else "none"
+    )
+    return {
+        "outcome": OutcomeClass.OK.value if (generated and transcript) else OutcomeClass.EMPTY.value,
+        "transcript": transcript,
+        "provider": provider_name,
+        "duration_ms": duration_ms,
+    }
