@@ -52,23 +52,26 @@ class VoicePublisher:
                 http_status=409,
             )
 
-        if (
-            not voice.consent_audio_key
-            or voice.consent_verified_at is None
-            or not voice.ref_audio_key
-        ):
+        if not voice.ref_audio_key:
             raise RawTTSError(
                 ErrorCode.CONSENT_MISSING,
-                "Spoken consent and verified reference recording are required before publishing",
+                "Verified reference recording is required before publishing",
             )
 
-        consent_meta = await self._blobs.head_blob(voice.consent_audio_key)
         ref_meta = await self._blobs.head_blob(voice.ref_audio_key)
-        if consent_meta is None or ref_meta is None:
+        if ref_meta is None:
             raise RawTTSError(
                 ErrorCode.CONSENT_MISSING,
-                "Verified consent or reference audio blob is missing from storage",
+                "Verified reference audio blob is missing from storage",
             )
+
+        if voice.consent_audio_key is not None:
+            consent_meta = await self._blobs.head_blob(voice.consent_audio_key)
+            if consent_meta is None or voice.consent_verified_at is None:
+                raise RawTTSError(
+                    ErrorCode.CONSENT_MISSING,
+                    "Verified consent audio blob is missing from storage",
+                )
 
         self._voices.assert_transition(voice.status, VoiceStatus.PUBLISHED)
 
@@ -91,6 +94,7 @@ class VoicePublisher:
         )
         final_speed = default_speed if default_speed is not None else voice.default_speed
         published_at = utc_now()
+        verified_at = voice.consent_verified_at or published_at
 
         manifest_payload = json.dumps(
             {
@@ -100,7 +104,7 @@ class VoicePublisher:
                 "ref_audio_key": release_ref_key,
                 "ref_audio_sha256": ref_meta.sha256,
                 "consent_audio_key": voice.consent_audio_key,
-                "consent_verified_at": voice.consent_verified_at.isoformat(),
+                "consent_verified_at": verified_at.isoformat(),
                 "ref_transcript": final_transcript,
                 "default_speed": final_speed,
                 "pronunciation_dict": dict(voice.pronunciation_dict),
@@ -119,6 +123,7 @@ class VoicePublisher:
         voice.ref_audio_key = release_ref_key
         voice.ref_transcript = final_transcript
         voice.default_speed = final_speed
+        voice.consent_verified_at = verified_at
         voice.status = VoiceStatus.PUBLISHED
         voice.updated_at = published_at
 

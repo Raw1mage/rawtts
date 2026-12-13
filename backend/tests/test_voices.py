@@ -413,3 +413,39 @@ def test_patch_voice_updates_and_clears_ref_transcript(tmp_path: Path) -> None:
     get_resp = client.get(f"/api/voices/{voice_id}", headers={"X-Tenant-Id": "t1"})
     assert get_resp.status_code == 200
     assert get_resp.json()["ref_transcript"] == ""
+
+
+def test_publish_studio_preview_ready_voice_without_separate_consent_audio(tmp_path: Path) -> None:
+    app, _, _, _ = _build_test_app(tmp_path)
+    client = TestClient(app)
+
+    created = client.post(
+        "/api/voices",
+        headers={"X-Tenant-Id": "t1"},
+        json={"display_name": "Studio Direct Voice", "language_tags": ["zh-TW-en-mix"]},
+    )
+    assert created.status_code == 201
+    voice_id = created.json()["voice_id"]
+
+    # Draft voice without ref_audio_key still fails with CONSENT_MISSING
+    early = client.post(f"/api/voices/{voice_id}/publish", headers={"X-Tenant-Id": "t1"})
+    assert early.status_code == 409
+    assert early.json()["error_code"] == ErrorCode.CONSENT_MISSING.value
+
+    ref_wav = _synth_pcm16_wav(6.0, speech_amp=0.35, noise_amp=0.001)
+    up = client.post(
+        f"/api/voices/{voice_id}/upload",
+        headers={"X-Tenant-Id": "t1"},
+        data={"ref_transcript": "這是 Studio 直接錄音測試。"},
+        files={"reference_audio": ("ref.wav", ref_wav, "audio/wav")},
+    )
+    assert up.status_code == 200
+    assert up.json()["voice"]["consent_audio_key"] is None
+    assert up.json()["voice"]["status"] == "PREVIEW_READY"
+
+    pub = client.post(f"/api/voices/{voice_id}/publish", headers={"X-Tenant-Id": "t1"})
+    assert pub.status_code == 200, pub.text
+    pub_data = pub.json()
+    assert pub_data["release_version"] == 1
+    assert pub_data["voice"]["status"] == "PUBLISHED"
+    assert pub_data["voice"]["consent_verified_at"] is not None

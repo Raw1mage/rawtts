@@ -34,3 +34,10 @@ All tasks below map 1:1 to `idef0.json` activities (`A1`..`A5`). Close every com
 - [x] 5.1 Author `Dockerfile` (backend + frontend + optional Qwen3-TTS `http-worker`), `deploy/docker-compose.yml` for `dockerlab`, `.env.example`, and stack contract verifier — artifact: deploy/build_check.py
 - [x] 5.2 Implement automated E2E and negative security test suite covering `TV-01`..`TV-06` (invite capture, publish, TW normalization, MCP slide-deck batch, signed blob security, fail-fast satellite probes) — artifact: backend/tests/test_e2e_mcp.py
 - [x] 5.3 Implement top-level release verification runner and record clean passing test + mobile CDP visual verification evidence — artifact: scripts/verify_release.py
+
+## 6. Post-Phase-1 Amendments (External MCP Exposure & Studio Publishing)
+
+- [x] 6.1 Support `RAWTTS_PUBLIC_BASE_URL` in `StorageConfig` and `LocalBlobStore.sign_url` for absolute HTTPS blob URLs, and expose MCP/blob headers in CORS (`DD-11`) — artifact: backend/app/storage/blob_store.py
+- [x] 6.2 Allow `VoicePublisher.publish_voice` to publish Studio-recorded `PREVIEW_READY` voices with verified `ref_audio_key` (`DD-12`) — artifact: backend/app/voices/publisher.py
+- [x] 6.3 Update MCP `tts_list_voices` (default `PUBLISHED`, include `samples[]`) and thread `sample_id` + quality params through `tts_synthesize` and `tts_synthesize_deck` (`DD-13`) — artifact: backend/app/mcp/server.py
+- [x] 6.4 Add unit/E2E tests for Studio publish, `RAWTTS_PUBLIC_BASE_URL`, and MCP voice/sample listing & synthesis, then verify `dockerlab` deployment — artifact: backend/tests/test_api_mcp.py

@@ -285,6 +285,22 @@ def test_local_blob_store_expired_token(tmp_path: Path, monkeypatch: pytest.Monk
     assert exp_err.value.code == ErrorCode.BLOB_SIGNATURE_INVALID
 
 
+def test_local_blob_store_public_base_url(tmp_path: Path) -> None:
+    cfg = StorageConfig.from_env(
+        {
+            "RAWTTS_DATA_DIR": str(tmp_path),
+            "RAWTTS_SIGNING_SECRET": "super-secret-key-for-hmac",
+            "RAWTTS_BLOB_URL_PREFIX": "/rawtts/blobs",
+            "RAWTTS_PUBLIC_BASE_URL": "https://cms.thesmart.cc/",
+        }
+    )
+    bundle = create_storage_bundle(cfg)
+    signed_url = bundle.blob_store.sign_url("jobs/job_1/single.wav", ttl_seconds=60)
+    assert signed_url.startswith("https://cms.thesmart.cc/rawtts/blobs/")
+    token = signed_url.removeprefix("https://cms.thesmart.cc/rawtts/blobs/")
+    assert bundle.blob_store.verify_token(token) == "jobs/job_1/single.wav"
+
+
 @pytest.mark.asyncio
 async def test_local_blob_store_detects_on_disk_corruption(tmp_path: Path) -> None:
     store = LocalBlobStore(tmp_path / "blobs", signing_secret="super-secret-key-for-hmac")

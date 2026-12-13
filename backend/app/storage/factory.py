@@ -40,6 +40,7 @@ class StorageConfig:
     blob_backend: str = "local"
     signing_secret: str = ""
     blob_url_prefix: str = "/blobs"
+    public_base_url: str = ""
     s3: S3BlobStoreConfig | None = None
 
     @classmethod
@@ -88,6 +89,7 @@ class StorageConfig:
             signing_secret = secrets.token_hex(32)
 
         blob_url_prefix = source.get("RAWTTS_BLOB_URL_PREFIX", "/blobs").strip() or "/blobs"
+        public_base_url = source.get("RAWTTS_PUBLIC_BASE_URL", "").strip().rstrip("/")
 
         return cls(
             data_dir=data_dir,
@@ -97,6 +99,7 @@ class StorageConfig:
             blob_backend=blob_backend,
             signing_secret=signing_secret,
             blob_url_prefix=blob_url_prefix,
+            public_base_url=public_base_url,
             s3=s3_cfg,
         )
 
@@ -159,6 +162,7 @@ def create_storage_bundle(config: StorageConfig | None = None) -> StorageBundle:
         root_dir=cfg.data_dir / "blobs",
         signing_secret=cfg.signing_secret,
         url_prefix=cfg.blob_url_prefix,
+        public_base_url=cfg.public_base_url,
     )
 
     return StorageBundle(

@@ -68,6 +68,9 @@ flowchart LR
 - **DD-8**: Open-by-default self-hosted auth: when RAWTTS_API_TOKEN is unset or empty (default), /api/*, /api/events, /v1/audio/speech, and /mcp allow unauthenticated requests directly without 401; HMAC blob signature verification (RAWTTS_SIGNING_SECRET) and spoken consent gates remain enforced.
 - **DD-9**: Add direct Studio mic recording and WAV upload endpoint (POST /api/voices/{voice_id}/upload) with optimal TW-Mandarin+EN training script so users can record or upload directly on the main Studio page without invite links.
 - **DD-10**: Remove the 5.0-30.0s min/max audio duration cap in AudioIngestService so any non-empty WAV with detectable active speech is accepted regardless of duration, while keeping silence, clipping, format, and SNR gates intact.
+- **DD-11**: DD-11: Support optional RAWTTS_PUBLIC_BASE_URL in StorageConfig and LocalBlobStore.sign_url so deployed MCP/REST responses emit absolute HTTPS download URLs (while defaulting to empty for relative /blobs/{token} in local tests); expose Mcp-Session-Id and blob metadata headers in CORS.
+- **DD-12**: DD-12: Allow VoicePublisher.publish_voice to promote Studio-recorded PREVIEW_READY voices (direct upload or prompt-bank samples) that hold a valid ref_audio_key blob even when consent_audio_key is null, while preserving CONSENT_MISSING rejection when ref_audio_key is absent or when an invite consent_audio_key is present but missing from BlobStore.
+- **DD-13**: DD-13: In MCP tts_list_voices, default status filtering to PUBLISHED (with explicit status='ALL' or specific VoiceStatus allowed) and include recorded style samples (samples[]) per voice; thread optional sample_id through MCP tts_synthesize and tts_synthesize_deck.
 
 ## Risks / Trade-offs
 

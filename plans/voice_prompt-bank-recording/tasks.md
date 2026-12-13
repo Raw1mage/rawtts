@@ -16,3 +16,7 @@
 ## Phase 4: Style-Prompt Synthesis Routing & Verification
 - [x] 4.1 Thread optional `sample_id` through `SynthesizeBody`, `SynthesizeDeckBody`, `SynthesisFacade`, `DeckBatchService`, and response payloads
 - [x] 4.2 Add comprehensive tests in `backend/tests/test_prompt_bank.py` and run full `pytest backend/tests/ -v`
+
+## Phase 5: MCP Style-Sample Exposure
+- [x] 5.1 Expose recorded `samples[]` in MCP `tts_list_voices` and thread `sample_id` through `tts_synthesize` and `tts_synthesize_deck` (`DD-4`) — artifact: backend/app/mcp/server.py
+- [x] 5.2 Add MCP `sample_id` listing and synthesis tests — artifact: backend/tests/test_prompt_bank.py

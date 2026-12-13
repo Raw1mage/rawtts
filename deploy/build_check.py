@@ -162,6 +162,7 @@ def check_docker_stack(repo_root: Path | None = None) -> dict[str, Any]:
                 "RAWTTS_API_TOKEN=",
                 "RAWTTS_SIGNING_SECRET=change-me-in-production",
                 "RAWTTS_BLOB_URL_PREFIX=/rawtts/blobs",
+                "RAWTTS_PUBLIC_BASE_URL=",
                 "RAWTTS_DB_BACKEND=sqlite",
                 "RAWTTS_BLOB_BACKEND=local",
                 "RAWTTS_DEFAULT_PROVIDER=mock",

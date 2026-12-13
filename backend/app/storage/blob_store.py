@@ -81,6 +81,7 @@ class LocalBlobStore:
         signing_secret: str,
         *,
         url_prefix: str = "/blobs",
+        public_base_url: str = "",
     ) -> None:
         if not signing_secret or not signing_secret.strip():
             raise ValueError("signing_secret must be a non-empty string")
@@ -92,7 +93,9 @@ class LocalBlobStore:
         self._meta_dir.mkdir(parents=True, exist_ok=True)
         self._staging_dir.mkdir(parents=True, exist_ok=True)
         self._secret = signing_secret.encode("utf-8")
-        self._url_prefix = url_prefix.rstrip("/") or "/blobs"
+        clean_prefix = url_prefix.strip().rstrip("/") or "/blobs"
+        self._url_prefix = clean_prefix if clean_prefix.startswith("/") else f"/{clean_prefix}"
+        self._public_base_url = public_base_url.strip().rstrip("/")
 
     @property
     def root_dir(self) -> Path:
@@ -278,7 +281,10 @@ class LocalBlobStore:
         payload = json.dumps({"k": clean_key, "e": exp}, separators=(",", ":")).encode("utf-8")
         payload_b64 = base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
         sig = hmac.new(self._secret, payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
-        return f"{self._url_prefix}/{payload_b64}.{sig}"
+        path = f"{self._url_prefix}/{payload_b64}.{sig}"
+        if self._public_base_url:
+            return f"{self._public_base_url}{path}"
+        return path
 
     def verify_token(self, token: str) -> str:
         """Verify HMAC signature, expiry, and path containment; return canonical key."""

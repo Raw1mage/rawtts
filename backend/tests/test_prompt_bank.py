@@ -329,3 +329,193 @@ def test_synthesize_preview_routes_selected_sample_id(
         )
         assert bad_resp.status_code == 404
         assert bad_resp.json()["error_code"] == "VOICE_NOT_FOUND"
+
+
+def test_mcp_lists_published_voices_with_samples_and_synthesizes_by_sample_id(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import json
+    from unittest.mock import ANY
+
+    captured: list[dict[str, Any]] = []
+    orig_synthesize = InferenceRouter.synthesize
+
+    async def _spy_synthesize(
+        self: InferenceRouter,
+        segments: Any,
+        *,
+        ref_audio_bytes: bytes | None = None,
+        ref_transcript: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        captured.append(
+            {
+                "ref_audio_bytes": ref_audio_bytes,
+                "ref_transcript": ref_transcript,
+                "quality_params": kwargs.get("quality_params"),
+            }
+        )
+        return await orig_synthesize(
+            self,
+            segments,
+            ref_audio_bytes=ref_audio_bytes,
+            ref_transcript=ref_transcript,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(InferenceRouter, "synthesize", _spy_synthesize)
+
+    cfg = StorageConfig.from_env(
+        {
+            "RAWTTS_DATA_DIR": str(tmp_path),
+            "RAWTTS_SIGNING_SECRET": "test-mcp-prompt-bank-secret-0123456",
+            "RAWTTS_BLOB_URL_PREFIX": "/rawtts/blobs",
+            "RAWTTS_PUBLIC_BASE_URL": "https://cms.thesmart.cc",
+        }
+    )
+    app = create_app(
+        storage_config=cfg,
+        default_provider=ProviderName.MOCK,
+        api_token="",
+    )
+    with TestClient(app) as client:
+        draft_id = _create_draft_voice(client, "Draft Voice")
+        pub_id = _create_draft_voice(client, "Published Style Voice")
+
+        r1 = client.post(
+            f"/api/voices/{pub_id}/samples",
+            headers={"X-Tenant-Id": "tenant_tw"},
+            data={"prompt_id": "p01_neutral", "transcript": "中性基準樣本"},
+            files={"reference_audio": ("p01.wav", _synth_pcm16_wav(1.0, freq_hz=210.0), "audio/wav")},
+        ).json()
+        r8 = client.post(
+            f"/api/voices/{pub_id}/samples",
+            headers={"X-Tenant-Id": "tenant_tw"},
+            data={"prompt_id": "p08_enthusiastic_summary", "transcript": "振奮結語樣本"},
+            files={"reference_audio": ("p08.wav", _synth_pcm16_wav(1.2, freq_hz=360.0), "audio/wav")},
+        ).json()
+        s8_id = r8["sample"]["sample_id"]
+        assert r1["sample"]["audio_url"].startswith("https://cms.thesmart.cc/rawtts/blobs/")
+
+        pub = client.post(f"/api/voices/{pub_id}/publish", headers={"X-Tenant-Id": "tenant_tw"})
+        assert pub.status_code == 200, pub.text
+        assert pub.json()["voice"]["status"] == "PUBLISHED"
+
+        mcp_headers = {
+            "Accept": "application/json, text/event-stream",
+            "Content-Type": "application/json",
+        }
+        init_resp = client.post(
+            "/mcp",
+            headers=mcp_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "prompt-bank-mcp", "version": "1.0"},
+                },
+            },
+        )
+        assert init_resp.status_code == 200, init_resp.text
+        session_headers = {**mcp_headers, "mcp-session-id": init_resp.headers["mcp-session-id"]}
+        client.post(
+            "/mcp",
+            headers=session_headers,
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+        )
+
+        # Default tts_list_voices returns PUBLISHED only and includes samples[]
+        list_pub = client.post(
+            "/mcp",
+            headers=session_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "tts_list_voices", "arguments": {"tenant_id": "tenant_tw"}},
+            },
+        )
+        assert list_pub.status_code == 200
+        pub_payload = json.loads(list_pub.json()["result"]["content"][0]["text"])
+        assert pub_payload["count"] == 1
+        assert pub_payload["voices"][0]["voice_id"] == pub_id
+        assert len(pub_payload["voices"][0]["samples"]) == 2
+        assert {s["sample_id"] for s in pub_payload["voices"][0]["samples"]} == {
+            r1["sample"]["sample_id"],
+            s8_id,
+        }
+
+        # status="ALL" includes DRAFT voice as well
+        list_all = client.post(
+            "/mcp",
+            headers=session_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "tts_list_voices",
+                    "arguments": {"tenant_id": "tenant_tw", "status": "ALL"},
+                },
+            },
+        )
+        all_payload = json.loads(list_all.json()["result"]["content"][0]["text"])
+        assert {v["voice_id"] for v in all_payload["voices"]} == {draft_id, pub_id}
+
+        # tts_synthesize with sample_id routes that sample and emits absolute HTTPS URL
+        synth_resp = client.post(
+            "/mcp",
+            headers=session_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {
+                    "name": "tts_synthesize",
+                    "arguments": {
+                        "tenant_id": "tenant_tw",
+                        "voice_id": pub_id,
+                        "text": "外部 MCP 風格合成測試",
+                        "sample_id": s8_id,
+                    },
+                },
+            },
+        )
+        assert synth_resp.status_code == 200, synth_resp.text
+        synth_payload = json.loads(synth_resp.json()["result"]["content"][0]["text"])
+        assert synth_payload["sample_id"] == s8_id
+        assert synth_payload["audio_url"].startswith("https://cms.thesmart.cc/rawtts/blobs/")
+        assert captured[-1]["ref_transcript"] == "振奮結語樣本"
+
+        # tts_synthesize_deck with sample_id routes that sample and emits absolute HTTPS URLs
+        deck_resp = client.post(
+            "/mcp",
+            headers=session_headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {
+                    "name": "tts_synthesize_deck",
+                    "arguments": {
+                        "tenant_id": "tenant_tw",
+                        "voice_id": pub_id,
+                        "sample_id": s8_id,
+                        "slides": [
+                            {"slide_id": "S1", "text": "第一頁振奮風格測試"},
+                        ],
+                    },
+                },
+            },
+        )
+        assert deck_resp.status_code == 200, deck_resp.text
+        deck_payload = json.loads(deck_resp.json()["result"]["content"][0]["text"])
+        assert deck_payload["sample_id"] == s8_id
+        assert deck_payload["archive_url"].startswith("https://cms.thesmart.cc/rawtts/blobs/")
+        assert deck_payload["items"][0]["audio_url"].startswith("https://cms.thesmart.cc/rawtts/blobs/")
+        assert deck_payload["items"][0]["srt_url"].startswith("https://cms.thesmart.cc/rawtts/blobs/")
+        assert captured[-1]["ref_transcript"] == "振奮結語樣本"
+        del ANY

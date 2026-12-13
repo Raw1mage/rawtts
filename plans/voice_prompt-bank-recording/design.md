@@ -30,6 +30,7 @@ The 8-Prompt Voice Recording & Multi-Style Reference Bank extends RawTTS's A1 (V
 ### DD-3: Synthesis `ref_transcript` Override Threading
 - **Choice**: `DeckBatchService.execute_batch` accepts optional `ref_transcript: str | None = None` (defaulting to `voice.ref_transcript`), and `SingleSynthesisResult` / `DeckBatchResult` carry optional `sample_id: str | None = None`.
 - **Rationale**: Keeps `VoiceProfile` immutable in memory during synthesis while routing the selected sample's exact transcript and WAV bytes to `InferenceRouter`.
+- **DD-4**: DD-4: Expose recorded voice_samples metadata in MCP tts_list_voices and thread optional sample_id through MCP tts_synthesize and tts_synthesize_deck so external MCP clients can discover and select style prompts.
 
 ## Code Anchors
 

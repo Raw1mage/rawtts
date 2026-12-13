@@ -19,8 +19,10 @@ mcp_app = MCPServer(
     name="RawTTS",
     instructions=(
         "RawTTS Taiwanese Mandarin voice cloning and synthesis MCP server. "
-        "All audio outputs are returned as signed /blobs/{token} download URLs "
-        "with SHA-256 and duration metadata; raw Base64 audio is never returned."
+        "Call tts_list_voices first to discover published voice_id values and optional "
+        "style sample_id choices, then call tts_synthesize or tts_synthesize_deck. "
+        "All audio outputs are returned as signed download URLs with SHA-256 and duration "
+        "metadata; raw Base64 audio is never returned."
     ),
 )
 
@@ -45,19 +47,29 @@ def register_mcp_tools(
 
     @server.tool(
         name="tts_list_voices",
-        description="List voices available to the tenant, optionally filtered by status.",
+        description=(
+            "List voices available for synthesis (defaults to 'PUBLISHED'; pass status='ALL' "
+            "or a specific VoiceStatus such as 'PREVIEW_READY' or 'DRAFT' to inspect others), "
+            "including recorded style samples."
+        ),
     )
     async def tts_list_voices(
         tenant_id: str | None = None,
-        status: str | None = None,
+        status: str | None = "PUBLISHED",
     ) -> dict[str, Any]:
         resolved_tenant = (tenant_id or default_tenant).strip() or default_tenant
-        parsed_status = VoiceStatus(status) if status else None
+        clean_status = _clean_optional_str(status)
+        if clean_status is None:
+            parsed_status: VoiceStatus | None = VoiceStatus.PUBLISHED
+        elif clean_status.upper() == "ALL":
+            parsed_status = None
+        else:
+            parsed_status = VoiceStatus(clean_status.upper())
         voices = await voice_repo.list_voices(tenant_id=resolved_tenant, status=parsed_status)
-        return {
-            "tenant_id": resolved_tenant,
-            "count": len(voices),
-            "voices": [
+        voice_payloads: list[dict[str, Any]] = []
+        for v in voices:
+            samples = await voice_repo.list_samples(resolved_tenant, v.voice_id)
+            voice_payloads.append(
                 {
                     "voice_id": v.voice_id,
                     "display_name": v.display_name,
@@ -66,21 +78,37 @@ def register_mcp_tools(
                     "style_tags": v.style_tags,
                     "default_speed": v.default_speed,
                     "release_version": v.release_version,
+                    "samples": [
+                        {
+                            "sample_id": s.sample_id,
+                            "prompt_id": s.prompt_id,
+                            "style_tag": s.style_tag,
+                            "title": s.title,
+                            "duration_sec": round(s.duration_sec, 3),
+                            "is_primary": s.is_primary,
+                        }
+                        for s in samples
+                    ],
                 }
-                for v in voices
-            ],
+            )
+        return {
+            "tenant_id": resolved_tenant,
+            "count": len(voice_payloads),
+            "voices": voice_payloads,
         }
 
     @server.tool(
         name="tts_synthesize",
         description=(
-            "Synthesize Taiwanese Mandarin / code-switched speech and return a signed "
-            "WAV download URL with duration, sample rate, and SHA-256 metadata."
+            "Synthesize Taiwanese Mandarin / code-switched speech using a published voice_id "
+            "(and optional style sample_id from tts_list_voices) and return a signed WAV "
+            "download URL with duration, sample rate, and SHA-256 metadata."
         ),
     )
     async def tts_synthesize(
         voice_id: str,
         text: str,
+        sample_id: str | None = None,
         checkpoint_id: str | None = None,
         speed: float | None = None,
         provider: str | None = None,
@@ -91,6 +119,7 @@ def register_mcp_tools(
         resolved_tenant = (tenant_id or default_tenant).strip() or default_tenant
         clean_provider = _clean_optional_str(provider)
         resolved_provider = ProviderName(clean_provider) if clean_provider else None
+        clean_sample_id = _clean_optional_str(sample_id)
         clean_checkpoint_id = _clean_optional_str(checkpoint_id)
         clean_engine = _clean_optional_str(engine)
         quality_params = {"engine": clean_engine} if clean_engine else None
@@ -98,6 +127,7 @@ def register_mcp_tools(
             voice_id,
             resolved_tenant,
             text,
+            sample_id=clean_sample_id,
             checkpoint_id=clean_checkpoint_id,
             speed=speed,
             dict_overrides=dict_overrides,
@@ -117,6 +147,8 @@ def register_mcp_tools(
             "sample_rate": result.sample_rate,
             "sha256": result.sha256,
         }
+        if result.sample_id:
+            payload["sample_id"] = result.sample_id
         if result.checkpoint_id:
             payload["checkpoint_id"] = result.checkpoint_id
         return payload
@@ -124,13 +156,14 @@ def register_mcp_tools(
     @server.tool(
         name="tts_synthesize_deck",
         description=(
-            "Synthesize slide narration in parallel and return signed .zip archive, "
-            ".srt subtitle, and manifest.json download URLs."
+            "Synthesize slide narration in parallel using a published voice_id (and optional "
+            "style sample_id) and return signed .zip archive, .srt subtitle, and audio URLs."
         ),
     )
     async def tts_synthesize_deck(
         voice_id: str,
         slides: list[dict[str, Any]],
+        sample_id: str | None = None,
         checkpoint_id: str | None = None,
         speed: float | None = None,
         provider: str | None = None,
@@ -141,6 +174,7 @@ def register_mcp_tools(
         resolved_tenant = (tenant_id or default_tenant).strip() or default_tenant
         clean_provider = _clean_optional_str(provider)
         resolved_provider = ProviderName(clean_provider) if clean_provider else None
+        clean_sample_id = _clean_optional_str(sample_id)
         clean_checkpoint_id = _clean_optional_str(checkpoint_id)
         clean_engine = _clean_optional_str(engine)
         quality_params = {"engine": clean_engine} if clean_engine else None
@@ -156,6 +190,7 @@ def register_mcp_tools(
             voice_id,
             resolved_tenant,
             slide_inputs,
+            sample_id=clean_sample_id,
             checkpoint_id=clean_checkpoint_id,
             speed=speed,
             dict_overrides=dict_overrides,
@@ -186,6 +221,8 @@ def register_mcp_tools(
                 for item in job.items
             ],
         }
+        if result.sample_id:
+            payload["sample_id"] = result.sample_id
         if result.checkpoint_id:
             payload["checkpoint_id"] = result.checkpoint_id
         return payload
