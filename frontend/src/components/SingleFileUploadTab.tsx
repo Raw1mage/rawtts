@@ -14,7 +14,10 @@ export const DEFAULT_TRAINING_SCRIPT_LINES: string[] = [
 export const DEFAULT_TRAINING_SCRIPT_TEXT =
   DEFAULT_TRAINING_SCRIPT_LINES.join(" ");
 
+export type SingleFileMode = "free_record" | "script_record" | "upload";
+
 interface SingleFileUploadTabProps {
+  mode: SingleFileMode;
   voice: VoiceProfile;
   tenantId: string;
   recording: boolean;
@@ -35,6 +38,7 @@ interface SingleFileUploadTabProps {
 }
 
 export function SingleFileUploadTab({
+  mode,
   voice,
   tenantId,
   recording,
@@ -53,11 +57,10 @@ export function SingleFileUploadTab({
   onNotify,
   onClose,
 }: SingleFileUploadTabProps) {
-  const [singleMode, setSingleMode] = useState<"record" | "upload">("record");
-  const [recordStyle, setRecordStyle] = useState<"free" | "script">("free");
   const [singleTranscript, setSingleTranscript] = useState(
     voice.ref_transcript?.trim() || "",
   );
+  const isRecordMode = mode === "free_record" || mode === "script_record";
 
   async function handleSingleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -104,59 +107,14 @@ export function SingleFileUploadTab({
       style={{ display: "flex", flexDirection: "column", gap: 12 }}
       onSubmit={(e) => void handleSingleSubmit(e)}
     >
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button
-          type="button"
-          className={`action-btn ${singleMode === "record" ? "action-btn-primary" : ""}`}
-          disabled={recording}
-          onClick={() => setSingleMode("record")}
-        >
-          麥克風直接錄音
-        </button>
-        <button
-          type="button"
-          className={`action-btn ${singleMode === "upload" ? "action-btn-primary" : ""}`}
-          disabled={recording}
-          onClick={() => setSingleMode("upload")}
-        >
-          上傳現有 .wav 音檔
-        </button>
-      </div>
-
-      {singleMode === "record" && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <div className="corpus-filter-tabs" role="tablist" aria-label="錄音方式">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={recordStyle === "free"}
-              className={`corpus-filter-tab ${recordStyle === "free" ? "is-active" : ""}`}
-              disabled={recording}
-              onClick={() => setRecordStyle("free")}
-            >
-              無稿直錄
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={recordStyle === "script"}
-              className={`corpus-filter-tab ${recordStyle === "script" ? "is-active" : ""}`}
-              disabled={recording}
-              onClick={() => setRecordStyle("script")}
-            >
-              照稿朗讀
-            </button>
-          </div>
-          <span className="cell-subline">
-            {recordStyle === "free"
-              ? "自由說話 10–30 秒即可，不需照稿；送出後系統會自動轉寫逐字稿，也可選擇手動補填。"
-              : "可依範本朗讀並微調逐字稿，留空送出亦可自動轉寫。"}
-          </span>
+      {mode === "free_record" && (
+        <div className="cell-subline">
+          自由說話 10–30 秒即可，不需照稿；送出後系統自動轉寫逐字稿
         </div>
       )}
 
       <div className="field">
-        {singleMode === "record" && recordStyle === "script" && (
+        {mode === "script_record" && (
           <>
             <span className="field-label">
               參考音建議 10–15 秒乾淨人聲，且逐字稿須與實際說話內容一致。
@@ -189,11 +147,11 @@ export function SingleFileUploadTab({
             }}
           >
             <span className="field-label">
-              {singleMode === "record" && recordStyle === "free"
+              {mode === "free_record"
                 ? "逐字稿（選填：留空送出將自動轉寫）"
                 : "實際唸出的逐字稿（選填：留空送出將自動轉寫）"}
             </span>
-            {(singleMode === "upload" || recordStyle === "script") && (
+            {(mode === "upload" || mode === "script_record") && (
               <button
                 type="button"
                 className="action-btn"
@@ -206,7 +164,7 @@ export function SingleFileUploadTab({
           </div>
           <textarea
             className="textarea-ctrl textarea-script"
-            rows={singleMode === "record" && recordStyle === "free" ? 3 : 6}
+            rows={mode === "free_record" ? 3 : 6}
             placeholder="選填：留空送出將自動轉寫（若手動填寫請與實際說話內容一致）"
             value={singleTranscript}
             onChange={(e) => setSingleTranscript(e.target.value)}
@@ -214,7 +172,7 @@ export function SingleFileUploadTab({
         </div>
       </div>
 
-      {singleMode === "record" ? (
+      {isRecordMode ? (
         <div
           style={{
             border: "1px solid var(--border)",

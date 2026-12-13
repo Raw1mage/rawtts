@@ -38,6 +38,10 @@ The 8-Prompt Voice Recording & Multi-Style Reference Bank extends RawTTS's A1 (V
   2. Retire mandatory spoken-consent hard gates (`consent_wav` / `409 CONSENT_MISSING`) site-wide across Studio direct upload, Invite upload, Prompt Bank samples, Publish, LoRA Training, AI Singing Cover, and `voice_cloned` Song Generation. Keep `consent_audio` optional for backward compatibility, auto-stamp `voice.consent_verified_at` on ingest/publish as an audit timestamp, and retain `ErrorCode.CONSENT_MISSING` in `backend/app/errors.py` for backward compatibility.
 - **Rationale**: Eliminates teleprompter/consent friction for free-form mic recording ("無稿直錄") and voice onboarding while keeping transcripts automatically populated when `faster-whisper` is available without ever blocking recording uploads.
 
+### DD-6: Recording Workbench Flat Task Tabs (BR_20261213_tab, 2026-12-13)
+- **Choice**: `DirectSampleModal` exposes four peer task tabs ordered by simplicity — 「無稿直錄」(default) → 「照稿朗讀」 → 「題組錄製（8 題）」 → 「上傳音檔」 — and `SingleFileUploadTab` accepts a controlled `mode="free_record" | "script_record" | "upload"` prop. The previous three-level nesting (modal tab 「單檔上傳（進階）」 → source toggle 麥克風/上傳 → style toggle 無稿/照稿) is removed.
+- **Rationale**: BR_20261213_tab — 「無稿直錄」hidden under an "upload" tab mislabels the task (it is mic recording, not file upload) and forces two extra clicks before the fastest onboarding path. Peer task tabs make each entry point self-describing; the single-file transcript state is preserved across `free_record` / `script_record` / `upload` mode switches.
+
 ## Code Anchors
 
 - `backend/app/voices/auto_asr.py` (`auto_transcribe_wav_bytes`, `resolve_default_voice_asr_provider`)

@@ -16,6 +16,15 @@ import {
 
 export { DEFAULT_TRAINING_SCRIPT_LINES, DEFAULT_TRAINING_SCRIPT_TEXT };
 
+export type WorkbenchTab = "free_record" | "script_record" | "guided" | "upload";
+
+const WORKBENCH_TABS: { id: WorkbenchTab; label: string }[] = [
+  { id: "free_record", label: "無稿直錄" },
+  { id: "script_record", label: "照稿朗讀" },
+  { id: "guided", label: "題組錄製（8 題）" },
+  { id: "upload", label: "上傳音檔" },
+];
+
 interface DirectSampleModalProps {
   voice: VoiceProfile;
   tenantId: string;
@@ -40,7 +49,7 @@ export function DirectSampleModal({
   onUploaded,
   onNotify,
 }: DirectSampleModalProps) {
-  const [activeTab, setActiveTab] = useState<"guided" | "single">("guided");
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>("free_record");
   const [recording, setRecording] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [sampleActionBusy, setSampleActionBusy] = useState(false);
@@ -82,7 +91,7 @@ export function DirectSampleModal({
     setErrorMsg(null);
   }
 
-  function switchTab(nextTab: "guided" | "single") {
+  function switchTab(nextTab: WorkbenchTab) {
     if (recording || submitting || sampleActionBusy || nextTab === activeTab) {
       return;
     }
@@ -165,23 +174,20 @@ export function DirectSampleModal({
           </button>
         </div>
 
-        <div className="drawer-tabs">
-          <button
-            type="button"
-            className={`drawer-tab ${activeTab === "guided" ? "drawer-tab-active" : ""}`}
-            disabled={busy}
-            onClick={() => switchTab("guided")}
-          >
-            題組逐題錄製（8 題短句）
-          </button>
-          <button
-            type="button"
-            className={`drawer-tab ${activeTab === "single" ? "drawer-tab-active" : ""}`}
-            disabled={busy}
-            onClick={() => switchTab("single")}
-          >
-            單檔上傳（進階）
-          </button>
+        <div className="drawer-tabs" role="tablist" aria-label="錄製與上傳模式">
+          {WORKBENCH_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className={`drawer-tab ${activeTab === tab.id ? "drawer-tab-active" : ""}`}
+              disabled={busy}
+              onClick={() => switchTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
         <div
@@ -213,6 +219,7 @@ export function DirectSampleModal({
             />
           ) : (
             <SingleFileUploadTab
+              mode={activeTab}
               voice={voice}
               tenantId={tenantId}
               recording={recording}
