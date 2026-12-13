@@ -1,0 +1,49 @@
+<svg width="1084.8" height="743.2" viewBox="-151.0 -120.0 1084.8 743.2" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="black" /></marker>
+<marker id="call_arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 M 0 2 L 6 5 L 0 8" fill="none" stroke="black" stroke-width="1" /></marker>
+</defs>
+<rect x="-151.0" y="-120.0" width="1084.8" height="743.2" fill="white" />
+<rect x="130.0" y="193.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A11" />
+<text x="230.0" y="223.2" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A11" >A11</text>
+<text x="230.0" y="256.0" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A11" >VALIDATE &amp;</text>
+<text x="230.0" y="278.5" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A11" >EXTRACT MASTER</text>
+<rect x="452.9" y="193.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A12" />
+<text x="552.9" y="223.2" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A12" >A12</text>
+<text x="552.9" y="256.0" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A12" >SLICE SPEECH</text>
+<text x="552.9" y="278.5" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A12" >VIA VAD</text>
+<rect x="130.0" y="433.4" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A13" />
+<text x="230.0" y="462.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A13" >A13</text>
+<text x="230.0" y="495.6" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A13" >SCORE &amp;</text>
+<text x="230.0" y="518.1" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A13" >NORMALIZE CLIPS</text>
+<rect x="40.0" y="90.0" width="702.9" height="523.2" stroke="black" fill="none" stroke-width="2" />
+<rect x="239.4" y="-110.0" width="304.0" height="110.0" stroke="black" fill="white" stroke-width="1.5" data-id="A1" />
+<text x="391.4" y="-75.6" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >A1</text>
+<text x="391.4" y="-42.8" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >A1: INGEST &amp;</text>
+<text x="391.4" y="-20.3" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >SEGMENT LONG AUDIO</text>
+<line x1="239.4" y1="-110.0" x2="40.0" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<line x1="543.4" y1="-110.0" x2="742.9" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<path d="M 330.0 243.8 L 452.9 243.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR4" data-waypoints="330.0,243.8 452.9,243.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 652.9 243.8 L 682.9 243.8 Q 692.9 243.8 692.9 253.8 L 692.9 353.6 Q 692.9 363.6 682.9 363.6 L 100.0 363.6 Q 90.0 363.6 90.0 373.6 L 90.0 473.4 Q 90.0 483.4 100.0 483.4 L 130.0 483.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR7" data-waypoints="652.9,243.8 692.9,243.8 692.9,363.6 90.0,363.6 90.0,483.4 130.0,483.4" marker-end="url(#arrow)" fill="none" />
+<path d="M -10.0 243.8 L 130.0 243.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR1" data-waypoints="-10.0,243.8 130.0,243.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 158.0 L 230.0 193.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR2" data-waypoints="230.0,158.0 230.0,193.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 329.6 L 230.0 293.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR3" data-waypoints="230.0,329.6 230.0,293.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 552.9 158.0 L 552.9 193.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR5" data-waypoints="552.9,158.0 552.9,193.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 552.9 329.6 L 552.9 293.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR6" data-waypoints="552.9,329.6 552.9,293.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 397.6 L 230.0 433.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR8" data-waypoints="230.0,397.6 230.0,433.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 569.2 L 230.0 533.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR9" data-waypoints="230.0,569.2 230.0,533.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 330.0 483.4 L 792.9 483.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_AR10" data-waypoints="330.0,483.4 792.9,483.4" marker-end="url(#arrow)" fill="none" />
+<text x="230.0" y="123.7" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR2">Size &amp;</text>
+<text x="230.0" y="146.9" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR2">Duration Caps</text>
+<text x="230.0" y="353.6" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR3">ffmpeg + BlobStore</text>
+<text x="552.9" y="146.9" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR5">3-12s Pause Policy</text>
+<text x="552.9" y="353.6" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR6">Silero VAD ONNX</text>
+<text x="230.0" y="386.5" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR8">SNR &amp; LUFS Gates</text>
+<text x="230.0" y="593.2" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR9">AudioIngestService</text>
+<text x="391.4" y="237.4" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR4">48k &amp; 16k</text>
+<text x="391.4" y="259.2" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR4">WAV Tracks</text>
+<text x="605.4" y="387.6" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR7">Raw Speech Slices</text>
+<text x="-14.0" y="247.4" font-size="18" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR1">Long Media File</text>
+<text x="796.9" y="475.0" font-size="18" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR10">Scored</text>
+<text x="796.9" y="499.0" font-size="18" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_AR10">Audio Clips</text>
+</svg>

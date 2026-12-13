@@ -1,0 +1,77 @@
+[
+  {
+    "title": "SEQ-1: Phase 2A — Long-Audio Import, CPU VAD Slicing, zh-TW ASR & Corpus Snapshot Freeze",
+    "participants": [
+      "Operator",
+      "CorpusWorkbenchUI",
+      "CorpusRouter",
+      "CorpusPrepFacade",
+      "SileroVAD_QC",
+      "AsrRouter",
+      "BlobStore",
+      "TrainingRepo"
+    ],
+    "messages": [
+      { "from": "Operator", "to": "CorpusWorkbenchUI", "label": "Upload 20-min lecture MP4/WAV for voice_id" },
+      { "from": "CorpusWorkbenchUI", "to": "CorpusRouter", "label": "POST /api/voices/{id}/long-audio-imports (multipart)" },
+      { "from": "CorpusRouter", "to": "BlobStore", "label": "Validate MIME/size and store raw_imports/{import_id}.*" },
+      { "from": "CorpusRouter", "to": "TrainingRepo", "label": "Insert long_audio_imports + JobKind.CORPUS_PREP (queued)" },
+      { "from": "CorpusRouter", "to": "CorpusWorkbenchUI", "label": "202 Accepted { import_id, job_id, progress_seq: 0 }" },
+      { "from": "CorpusPrepFacade", "to": "SileroVAD_QC", "label": "Extract 48k/16k mono WAV via ffmpeg -> CPU silero-vad 3-12s slices -> -23 LUFS & SNR QC" },
+      { "from": "SileroVAD_QC", "to": "BlobStore", "label": "Persist normalized slices under voices/{id}/samples/imp_*" },
+      { "from": "CorpusPrepFacade", "to": "AsrRouter", "label": "Transcribe non-rejected slices with faster-whisper (zh-TW initial_prompt)" },
+      { "from": "AsrRouter", "to": "TrainingRepo", "label": "Persist transcripts + asr_confidence (downgrade < 0.75 to needs_review)" },
+      { "from": "CorpusPrepFacade", "to": "CorpusWorkbenchUI", "label": "Stream SSE job progress_seq until status=ok (or empty)" },
+      { "from": "Operator", "to": "CorpusWorkbenchUI", "label": "Play clips (HTTP 206), fix typos, bulk-approve high-confidence slices" },
+      { "from": "CorpusWorkbenchUI", "to": "CorpusRouter", "label": "POST /api/voices/{id}/corpus-snapshots" },
+      { "from": "CorpusRouter", "to": "BlobStore", "label": "Write immutable rawtts-corpus-v1 + voxcpm_train.jsonl + cosyvoice_kaldi + gptsovits.list" },
+      { "from": "CorpusRouter", "to": "CorpusWorkbenchUI", "label": "201 Created { snapshot_id, clip_count, total_duration_sec, manifest_sha256 }" }
+    ]
+  },
+  {
+    "title": "SEQ-2: Phase 2B — Consent-Gated VoxCPM LoRA Training over llmserver RTX 3090 Time-Sharing",
+    "participants": [
+      "Operator",
+      "TrainingPanelUI",
+      "TrainingFacade",
+      "TrainingRepo",
+      "LlmserverProvider",
+      "Llmserver3090",
+      "BlobStore"
+    ],
+    "messages": [
+      { "from": "Operator", "to": "TrainingPanelUI", "label": "Select frozen snapshot_id + engine=voxcpm2 + Launch LoRA" },
+      { "from": "TrainingPanelUI", "to": "TrainingFacade", "label": "POST /api/voices/{id}/training-jobs" },
+      { "from": "TrainingFacade", "to": "TrainingRepo", "label": "Verify consent_verified_at, READY snapshot, and zero active LORA_TRAIN jobs" },
+      { "from": "TrainingFacade", "to": "LlmserverProvider", "label": "Mint signed snapshot/JSONL URLs and submit_training()" },
+      { "from": "LlmserverProvider", "to": "Llmserver3090", "label": "POST /train/jobs (Bearer <control_token>, allow_evict_pinned=true, max_duration_secs; 409 mutex; snapshot+unpin/stop qwen3vl+cosyvoice2)" },
+      { "from": "Llmserver3090", "to": "LlmserverProvider", "label": "GET /train/jobs/{id} -> step, epoch, loss, val_loss, vram_peak_mb (cancel via DELETE /train/jobs/{id})" },
+      { "from": "TrainingFacade", "to": "TrainingPanelUI", "label": "Stream SSE progress_seq updates (loss curve & ETA)" },
+      { "from": "Llmserver3090", "to": "LlmserverProvider", "label": "Finish training, expose safetensors + SHA-256, unconditionally restore snapshotted qwen3vl+cosyvoice2 & pin state" },
+      { "from": "TrainingFacade", "to": "BlobStore", "label": "Download & verify safetensors SHA-256 into voices/{id}/checkpoints/{ckpt_id}/" },
+      { "from": "TrainingFacade", "to": "TrainingRepo", "label": "Insert voice_checkpoints row, sync phase2_lora_artifact_key, restore voice status" },
+      { "from": "TrainingFacade", "to": "TrainingPanelUI", "label": "SSE status=ok { checkpoint_id, metrics }" }
+    ]
+  },
+  {
+    "title": "SEQ-3: Phase 2B — Zero-Shot vs LoRA A/B Synthesis over Web Playground & Streamable-HTTP MCP",
+    "participants": [
+      "ClientOrMCPAgent",
+      "RawTTSAPI_MCP",
+      "LoraBinding",
+      "BlobStore",
+      "HttpWorkerProvider",
+      "Llmserver3090"
+    ],
+    "messages": [
+      { "from": "ClientOrMCPAgent", "to": "RawTTSAPI_MCP", "label": "Synthesize(voice_id, text, engine='voxcpm2', checkpoint_id='ckpt_*')" },
+      { "from": "RawTTSAPI_MCP", "to": "LoraBinding", "label": "resolve_synthesis_checkpoint(tenant, voice_id, checkpoint_id, engine)" },
+      { "from": "LoraBinding", "to": "BlobStore", "label": "Mint short-lived HMAC signed lora_url + read artifact_sha256" },
+      { "from": "RawTTSAPI_MCP", "to": "HttpWorkerProvider", "label": "Forward normalized segments + ref_audio + { checkpoint_id, lora_url, lora_sha256 }" },
+      { "from": "HttpWorkerProvider", "to": "Llmserver3090", "label": "POST /synthesize -> dedicated 127.0.0.1:7735 VoxCPM Bearer route (managed checkpoint_id + anti-SSRF lora_url, lora_sha256; never :7731)" },
+      { "from": "Llmserver3090", "to": "HttpWorkerProvider", "label": "Hot-load cached LoRA safetensors and return 48kHz PCM WAV" },
+      { "from": "RawTTSAPI_MCP", "to": "BlobStore", "label": "Store output WAV & SRT, mint signed download URLs" },
+      { "from": "RawTTSAPI_MCP", "to": "ClientOrMCPAgent", "label": "Return { audio_url, srt_url, duration_sec, sample_rate: 48000, sha256, checkpoint_id } (zero Base64)" }
+    ]
+  }
+]

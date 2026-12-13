@@ -1,0 +1,166 @@
+[
+  {
+    "id": "TV-01",
+    "category": "corpus_prep_happy_path",
+    "description": "Multi-segment long WAV/MP4 upload extracts 48k/16k mono tracks, slices 3-12s clips via CPU silero-vad, normalizes to -23 LUFS, transcribes via MockAsrProvider, and freezes immutable rawtts-corpus-v1 + multi-engine manifests",
+    "input": {
+      "media_format": "wav",
+      "duration_sec": 90.0,
+      "speech_segments": 12,
+      "segment_duration_sec": 6.0,
+      "snr_db": 28.0,
+      "asr_provider": "mock",
+      "include_prompt_bank": false
+    },
+    "expected": {
+      "import_outcome": "ok",
+      "clip_count_min": 10,
+      "all_clips_duration_between_sec": [3.0, 12.0],
+      "normalized_lufs_target": -23.0,
+      "snapshot_schema_version": "rawtts-corpus-v1",
+      "exporters_present": ["voxcpm_train_jsonl", "cosyvoice_kaldi_prefix", "gptsovits_list"],
+      "manifest_sha256_valid": true
+    }
+  },
+  {
+    "id": "TV-02",
+    "category": "corpus_prep_empty_silence",
+    "description": "Pure-silence 60s audio upload decodes cleanly via ffmpeg but settles as outcome=empty with CORPUS_NO_SPEECH_SEGMENTS and zero clips persisted",
+    "input": {
+      "media_format": "wav",
+      "duration_sec": 60.0,
+      "speech_segments": 0,
+      "rms_dbfs": -90.0
+    },
+    "expected": {
+      "import_outcome": "empty",
+      "error_code": "CORPUS_NO_SPEECH_SEGMENTS",
+      "persisted_clips": 0
+    }
+  },
+  {
+    "id": "TV-03",
+    "category": "corpus_prep_negative_gates",
+    "description": "Unsupported MIME, duration > 60 min, low-confidence ASR downgrade (< 0.75 -> needs_review), and snapshot freeze < 60s fail fast with typed codes",
+    "input": {
+      "bad_mime": "application/pdf",
+      "low_confidence_asr_score": 0.61,
+      "approved_duration_sec": 24.5
+    },
+    "expected": {
+      "bad_mime_http_status": 422,
+      "bad_mime_error_code": "IMPORT_FORMAT_UNSUPPORTED",
+      "low_conf_review_status": "needs_review",
+      "freeze_http_status": 422,
+      "freeze_error_code": "CORPUS_INSUFFICIENT_DURATION"
+    }
+  },
+  {
+    "id": "TV-04",
+    "category": "training_consent_and_lock_gate",
+    "description": "Training submission without verified spoken consent is blocked with 409 CONSENT_MISSING, and duplicate active training on the same voice is blocked with 409 TRAINING_JOB_ALREADY_ACTIVE",
+    "input": {
+      "unconsented_voice_consent_verified_at": null,
+      "concurrent_second_submit": true
+    },
+    "expected": {
+      "unconsented_http_status": 409,
+      "unconsented_error_code": "CONSENT_MISSING",
+      "unconsented_outcome": "not-run",
+      "duplicate_http_status": 409,
+      "duplicate_error_code": "TRAINING_JOB_ALREADY_ACTIVE"
+    }
+  },
+  {
+    "id": "TV-05",
+    "category": "training_mock_e2e_and_checkpoints",
+    "description": "Consented voice with frozen snapshot runs MockTrainingProvider, emits monotonic progress_seq, verifies safetensors SHA-256, registers/activates VoiceCheckpoint, and supports rollback to previous version",
+    "input": {
+      "consent_verified": true,
+      "snapshot_duration_sec": 120.0,
+      "provider": "mock",
+      "engine": "voxcpm2",
+      "lora_r": 32,
+      "max_steps": 200
+    },
+    "expected": {
+      "job_outcome": "ok",
+      "progress_seq_monotonic": true,
+      "checkpoint_sha256_verified": true,
+      "voice_phase2_lora_artifact_key_synced": true,
+      "voice_status_restored": true,
+      "rollback_restores_previous_active_key": true
+    }
+  },
+  {
+    "id": "TV-06",
+    "category": "training_timeout_indeterminate",
+    "description": "Satellite heartbeat timeout settles job as status=indeterminate with PROVIDER_TIMEOUT_INDETERMINATE, frozen progress_seq, and zero automatic blind retries",
+    "input": {
+      "provider": "http-worker",
+      "simulate_heartbeat_timeout": true
+    },
+    "expected": {
+      "job_outcome": "indeterminate",
+      "error_code": "PROVIDER_TIMEOUT_INDETERMINATE",
+      "auto_retry_count": 0,
+      "fallback_to_mock_occurred": false
+    }
+  },
+  {
+    "id": "TV-07",
+    "category": "checkpoint_engine_mismatch",
+    "description": "Synthesis requesting engine=cosyvoice2 with a voxcpm2 checkpoint_id fails fast with 422 CHECKPOINT_ENGINE_MISMATCH instead of silently dropping LoRA",
+    "input": {
+      "engine": "cosyvoice2",
+      "checkpoint_engine": "voxcpm2",
+      "checkpoint_id": "ckpt_voxcpm2_001"
+    },
+    "expected": {
+      "http_status": 422,
+      "error_code": "CHECKPOINT_ENGINE_MISMATCH",
+      "lora_silently_dropped": false
+    }
+  },
+  {
+    "id": "TV-08",
+    "category": "ab_synthesis_rest_and_mcp",
+    "description": "Side-by-side Zero-Shot (checkpoint_id=null) and LoRA (checkpoint_id=ckpt_*) synthesis via REST and /mcp routes to dedicated 127.0.0.1:7735 VoxCPM Bearer route with managed checkpoint_id + allowlisted signed lora_url + lora_sha256 and returns signed audio_url with zero inline Base64",
+    "input": {
+      "text": "歡迎使用 RawTTS 長語音微調聲線，支援 48kHz 輸出與 API 串接。",
+      "engine": "voxcpm2",
+      "checkpoint_id": "ckpt_voxcpm2_001",
+      "surface": ["rest", "mcp"]
+    },
+    "expected": {
+      "outcome": "ok",
+      "target_sidecar_port": 7735,
+      "worker_payload_contains": ["engine", "checkpoint_id", "lora_url", "lora_sha256"],
+      "inline_base64_present": false,
+      "response_contains": ["audio_url", "duration_sec", "sample_rate", "sha256", "checkpoint_id"]
+    }
+  },
+  {
+    "id": "TV-09",
+    "category": "llmserver_contract_and_lora_security",
+    "description": "LlmserverTrainingProvider enforces control_auth Bearer header, allow_evict_pinned=true, max_duration_secs, DELETE /train/jobs/{id} on cancel, 409 mutex -> 503 TRAINING_GPU_BUSY, and rejects SSRF lora_url or path-traversal checkpoint_id",
+    "input": {
+      "provider": "http-worker",
+      "allow_evict_pinned": true,
+      "max_duration_secs": 3600,
+      "cancel_remote_job": true,
+      "second_job_http_status": 409,
+      "malicious_checkpoint_id": "../etc/passwd",
+      "malicious_lora_url": "http://169.254.169.254/latest/meta-data/"
+    },
+    "expected": {
+      "auth_header_scheme": "Bearer",
+      "cancel_http_method": "DELETE",
+      "cancel_path_template": "/train/jobs/{id}",
+      "mutex_mapped_http_status": 503,
+      "mutex_mapped_error_code": "TRAINING_GPU_BUSY",
+      "path_traversal_error_code": "LORA_URL_SECURITY_VIOLATION",
+      "ssrf_error_code": "LORA_URL_SECURITY_VIOLATION"
+    }
+  }
+]

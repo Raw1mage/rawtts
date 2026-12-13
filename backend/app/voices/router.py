@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.errors import RawTTSError
-from app.models import LanguageTag, VoiceSample, VoiceStatus
+from app.models import LanguageTag, SampleReviewStatus, VoiceSample, VoiceStatus
 from app.voices.ingest import AudioIngestService
 from app.voices.prompt_sets import PROMPT_SET_V1, PROMPT_SET_VERSION, get_prompt_by_id, list_prompt_dicts
 from app.voices.publisher import VoicePublisher
@@ -193,13 +193,20 @@ def create_voice_router(
     @api.get("/voices/{voice_id}/samples", dependencies=protected_deps)
     async def list_voice_samples(
         voice_id: str,
+        review_status: SampleReviewStatus | None = None,
+        source_import_id: str | None = None,
         x_tenant_id: Annotated[str | None, Header()] = None,
     ) -> JSONResponse:
         tenant_id = (x_tenant_id or default_tenant).strip() or default_tenant
         try:
-            samples = await voice_service.list_samples(voice_id, tenant_id)
+            all_samples = await voice_service.list_samples(voice_id, tenant_id)
+            samples = all_samples
+            if review_status is not None:
+                samples = [s for s in samples if s.review_status == review_status]
+            if source_import_id is not None:
+                samples = [s for s in samples if s.source_import_id == source_import_id]
             completed_prompts = len(
-                {s.prompt_id for s in samples if get_prompt_by_id(s.prompt_id) is not None}
+                {s.prompt_id for s in all_samples if get_prompt_by_id(s.prompt_id) is not None}
             )
             total_duration = round(sum(s.duration_sec for s in samples), 3)
             return JSONResponse(

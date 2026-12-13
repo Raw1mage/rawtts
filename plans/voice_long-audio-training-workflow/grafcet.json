@@ -1,0 +1,220 @@
+[
+  {
+    "StepNumber": 0,
+    "ModuleRef": "A1",
+    "StepType": "initial",
+    "StepAction": "IDLE: await long-audio import",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [4],
+    "LinkOutputNumber": [1],
+    "LinkOutputType": "track",
+    "Condition": ["long_audio_uploaded"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 1,
+    "ModuleRef": "A1",
+    "StepType": "sub_grafcet",
+    "StepAction": "CORPUS_PREP: slice, ASR, freeze (G1)",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [0],
+    "LinkOutputNumber": [2],
+    "LinkOutputType": "track",
+    "Condition": ["X15"],
+    "SubGrafcet": [
+      {
+        "StepNumber": 10,
+        "ModuleRef": "A11",
+        "StepType": "initial",
+        "StepAction": "",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [15],
+        "LinkOutputNumber": [11],
+        "LinkOutputType": "track",
+        "Condition": ["X1"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 11,
+        "ModuleRef": "A11",
+        "StepType": "normal",
+        "StepAction": "EXTRACT_WAV: ffmpeg 48k/16k mono",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [10],
+        "LinkOutputNumber": [12],
+        "LinkOutputType": "track",
+        "Condition": ["wav_extracted"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 12,
+        "ModuleRef": "A12",
+        "StepType": "normal",
+        "StepAction": "VAD_SLICE_QC: silero + SNR/LUFS",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [11],
+        "LinkOutputNumber": [13, 15],
+        "LinkOutputType": "divergence_or",
+        "Condition": ["clips_ready", "NOT clips_ready"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 13,
+        "ModuleRef": "A21",
+        "StepType": "normal",
+        "StepAction": "ASR_DRAFT: zh-TW faster-whisper",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [12],
+        "LinkOutputNumber": [14],
+        "LinkOutputType": "track",
+        "Condition": ["asr_settled"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 14,
+        "ModuleRef": "A22",
+        "StepType": "normal",
+        "StepAction": "CURATE_FREEZE: review & snapshot",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [13],
+        "LinkOutputNumber": [15],
+        "LinkOutputType": "track",
+        "Condition": ["snapshot_frozen"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 15,
+        "ModuleRef": "A23",
+        "StepType": "normal",
+        "StepAction": "G1_DONE: emit corpus outcome",
+        "LinkInputType": ["convergence_or"],
+        "LinkInputNumber": [12, 14],
+        "LinkOutputNumber": [10],
+        "LinkOutputType": "track",
+        "Condition": ["NOT X1"],
+        "SubGrafcet": []
+      }
+    ]
+  },
+  {
+    "StepNumber": 2,
+    "ModuleRef": "A31",
+    "StepType": "normal",
+    "StepAction": "GATE_TRAIN: check consent & snapshot",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [1],
+    "LinkOutputNumber": [3, 4],
+    "LinkOutputType": "divergence_or",
+    "Condition": ["train_authorized", "NOT train_authorized"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 3,
+    "ModuleRef": "A3",
+    "StepType": "sub_grafcet",
+    "StepAction": "TRAIN_LORA: satellite job & bind (G3)",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [2],
+    "LinkOutputNumber": [4],
+    "LinkOutputType": "track",
+    "Condition": ["X36"],
+    "SubGrafcet": [
+      {
+        "StepNumber": 30,
+        "ModuleRef": "A31",
+        "StepType": "initial",
+        "StepAction": "",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [36],
+        "LinkOutputNumber": [31],
+        "LinkOutputType": "track",
+        "Condition": ["X3"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 31,
+        "ModuleRef": "A32",
+        "StepType": "normal",
+        "StepAction": "ACQUIRE_GPU: unload infer or alloc",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [30],
+        "LinkOutputNumber": [32, 36],
+        "LinkOutputType": "divergence_or",
+        "Condition": ["gpu_acquired", "NOT gpu_acquired"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 32,
+        "ModuleRef": "A32",
+        "StepType": "normal",
+        "StepAction": "RUN_VOXCPM: LoRA r=32 training",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [31],
+        "LinkOutputNumber": [33],
+        "LinkOutputType": "track",
+        "Condition": ["train_settled"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 33,
+        "ModuleRef": "A33",
+        "StepType": "normal",
+        "StepAction": "RESTORE_GPU: fetch & resume infer",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [32],
+        "LinkOutputNumber": [34],
+        "LinkOutputType": "track",
+        "Condition": ["gpu_restored"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 34,
+        "ModuleRef": "A41",
+        "StepType": "normal",
+        "StepAction": "REGISTER_CKPT: verify & persist",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [33],
+        "LinkOutputNumber": [35],
+        "LinkOutputType": "track",
+        "Condition": ["ckpt_recorded"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 35,
+        "ModuleRef": "A42",
+        "StepType": "normal",
+        "StepAction": "BIND_AB_SERVE: expose lora_url",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [34],
+        "LinkOutputNumber": [36],
+        "LinkOutputType": "track",
+        "Condition": ["=1"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 36,
+        "ModuleRef": "A41",
+        "StepType": "normal",
+        "StepAction": "G3_DONE: emit training outcome",
+        "LinkInputType": ["convergence_or"],
+        "LinkInputNumber": [31, 35],
+        "LinkOutputNumber": [30],
+        "LinkOutputType": "track",
+        "Condition": ["NOT X3"],
+        "SubGrafcet": []
+      }
+    ]
+  },
+  {
+    "StepNumber": 4,
+    "ModuleRef": "A43",
+    "StepType": "normal",
+    "StepAction": "SETTLED: publish SSE & return",
+    "LinkInputType": ["convergence_or"],
+    "LinkInputNumber": [2, 3],
+    "LinkOutputNumber": [0],
+    "LinkOutputType": "track",
+    "Condition": ["=1"],
+    "SubGrafcet": []
+  }
+]

@@ -10,6 +10,7 @@ interface VoiceTableProps {
   loading: boolean;
   onSelectVoice: (voice: VoiceProfile) => void;
   onOpenSample: (voice: VoiceProfile) => void;
+  onOpenCorpus: (voice: VoiceProfile) => void;
   onPublishVoice: (voice: VoiceProfile) => void;
   onDeleteVoice: (voice: VoiceProfile) => void;
 }
@@ -27,6 +28,7 @@ export function VoiceTable({
   loading,
   onSelectVoice,
   onOpenSample,
+  onOpenCorpus,
   onPublishVoice,
   onDeleteVoice,
 }: VoiceTableProps) {
@@ -188,6 +190,16 @@ export function VoiceTable({
                           }}
                         >
                           錄音 / 上傳音檔
+                        </button>
+                        <button
+                          type="button"
+                          className="overflow-item"
+                          onClick={(e) => {
+                            closeMenuFromChild(e);
+                            onOpenCorpus(v);
+                          }}
+                        >
+                          語料審閱工作台
                         </button>
                         <button
                           type="button"

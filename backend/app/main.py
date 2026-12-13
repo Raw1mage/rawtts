@@ -18,6 +18,13 @@ from app.api.rest import (
     create_rest_router,
     verify_bearer_token,
 )
+from app.corpus.asr import AsrRouter
+from app.corpus.exporter import CorpusSnapshotExporter
+from app.corpus.importer import LongAudioImporter
+from app.corpus.pipeline import CorpusPrepFacade
+from app.corpus.qc import CorpusClipScorer
+from app.corpus.router import create_corpus_router
+from app.corpus.slicer import SpeechSlicer, VadSpeechSlicer
 from app.errors import RawTTSError
 from app.mcp.server import create_mcp_server
 from app.models import ProviderName
@@ -43,6 +50,12 @@ def create_app(
     default_provider: ProviderName | None = None,
     cors_origins: list[str] | None = None,
     default_tenant: str = "default",
+    asr_router: AsrRouter | None = None,
+    speech_slicer: SpeechSlicer | None = None,
+    max_import_bytes: int | None = None,
+    min_import_duration_sec: float | None = None,
+    max_import_duration_sec: float | None = None,
+    min_snapshot_duration_sec: float | None = None,
 ) -> FastAPI:
     """Create and wire the unified RawTTS FastAPI + Streamable-HTTP MCP app."""
     cfg = storage_config or StorageConfig.from_env()
@@ -77,6 +90,33 @@ def create_app(
         router=inference_router,
     )
 
+    corpus_importer = LongAudioImporter(
+        bundle.blob_store,
+        max_import_bytes=max_import_bytes,
+        min_duration_sec=min_import_duration_sec,
+        max_duration_sec=max_import_duration_sec,
+    )
+    corpus_slicer = VadSpeechSlicer(backend=speech_slicer)
+    corpus_scorer = CorpusClipScorer()
+    resolved_asr = asr_router if asr_router is not None else AsrRouter()
+    corpus_pipeline = CorpusPrepFacade(
+        voice_repo=bundle.voice_repo,
+        job_repo=bundle.job_repo,
+        training_repo=bundle.training_repo,
+        blob_store=bundle.blob_store,
+        importer=corpus_importer,
+        slicer=corpus_slicer,
+        scorer=corpus_scorer,
+        asr_router=resolved_asr,
+        event_bus=event_bus,
+    )
+    corpus_exporter = CorpusSnapshotExporter(
+        voice_repo=bundle.voice_repo,
+        training_repo=bundle.training_repo,
+        blob_store=bundle.blob_store,
+        min_duration_sec=min_snapshot_duration_sec,
+    )
+
     mcp_server, mcp_http_app = create_mcp_server(
         voice_service=voice_service,
         synthesis_service=synthesis_service,
@@ -90,6 +130,7 @@ def create_app(
     async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
         await bundle.voice_repo.initialize()
         await bundle.job_repo.initialize()
+        await bundle.training_repo.initialize()
         async with mcp_server.session_manager.run():
             yield
 
@@ -103,6 +144,8 @@ def create_app(
     fastapi_app.state.event_bus = event_bus
     fastapi_app.state.storage_bundle = bundle
     fastapi_app.state.inference_router = inference_router
+    fastapi_app.state.corpus_pipeline = corpus_pipeline
+    fastapi_app.state.corpus_exporter = corpus_exporter
 
     if resolved_origins:
         fastapi_app.add_middleware(
@@ -111,6 +154,13 @@ def create_app(
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],
+            expose_headers=[
+                "Mcp-Session-Id",
+                "X-Blob-SHA256",
+                "X-Job-Id",
+                "X-Audio-SHA256",
+                "X-Audio-Duration",
+            ],
         )
 
     fastapi_app.add_middleware(BearerAuthMiddleware, protected_prefixes=("/mcp",))
@@ -178,6 +228,19 @@ def create_app(
             publisher,
             default_tenant=default_tenant,
             voice_dependencies=[Depends(verify_bearer_token)],
+        )
+    )
+    fastapi_app.include_router(
+        create_corpus_router(
+            voice_repo=bundle.voice_repo,
+            job_repo=bundle.job_repo,
+            training_repo=bundle.training_repo,
+            blob_store=bundle.blob_store,
+            pipeline=corpus_pipeline,
+            exporter=corpus_exporter,
+            event_bus=event_bus,
+            default_tenant=default_tenant,
+            dependencies=[Depends(verify_bearer_token)],
         )
     )
     fastapi_app.include_router(

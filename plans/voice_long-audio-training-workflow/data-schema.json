@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RawTTS Long-Audio Voice Training Workflow Data Schemas (Phase 2A & 2B)",
+  "type": "object",
+  "properties": {
+    "LongAudioImport": {
+      "type": "object",
+      "required": [
+        "import_id",
+        "tenant_id",
+        "voice_id",
+        "job_id",
+        "filename",
+        "mime_type",
+        "raw_blob_key",
+        "status",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "import_id": { "type": "string", "pattern": "^imp_[a-z0-9]{8,32}$" },
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "job_id": { "type": "string", "minLength": 1 },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "mime_type": {
+          "type": "string",
+          "enum": ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/flac", "video/mp4", "video/quicktime"]
+        },
+        "raw_blob_key": { "type": "string", "minLength": 1 },
+        "master_wav_key": { "type": ["string", "null"] },
+        "duration_sec": { "type": ["number", "null"], "minimum": 0, "maximum": 3600 },
+        "total_clips": { "type": "integer", "minimum": 0, "default": 0 },
+        "approved_clips": { "type": "integer", "minimum": 0, "default": 0 },
+        "rejected_clips": { "type": "integer", "minimum": 0, "default": 0 },
+        "status": {
+          "type": "string",
+          "enum": ["queued", "running", "ok", "failed", "not-run", "empty", "indeterminate"]
+        },
+        "error_code": { "type": ["string", "null"] },
+        "error_message": { "type": ["string", "null"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "VoiceSampleCurationExtension": {
+      "type": "object",
+      "required": ["sample_id", "voice_id", "review_status"],
+      "properties": {
+        "sample_id": { "type": "string", "minLength": 1 },
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "source_import_id": { "type": ["string", "null"] },
+        "review_status": {
+          "type": "string",
+          "enum": ["auto_approved", "needs_review", "approved", "rejected"],
+          "default": "approved"
+        },
+        "asr_confidence": { "type": ["number", "null"], "minimum": 0.0, "maximum": 1.0 },
+        "start_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "end_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "speaker_label": { "type": ["string", "null"], "maxLength": 64 },
+        "transcript": { "type": "string", "maxLength": 4000 }
+      }
+    },
+    "CorpusSnapshot": {
+      "type": "object",
+      "required": [
+        "snapshot_id",
+        "tenant_id",
+        "voice_id",
+        "schema_version",
+        "clip_count",
+        "total_duration_sec",
+        "manifest_blob_key",
+        "manifest_sha256",
+        "exporters",
+        "status",
+        "created_at"
+      ],
+      "properties": {
+        "snapshot_id": { "type": "string", "pattern": "^snap_[a-z0-9]{8,32}$" },
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "schema_version": { "type": "string", "const": "rawtts-corpus-v1" },
+        "clip_count": { "type": "integer", "minimum": 1 },
+        "total_duration_sec": { "type": "number", "minimum": 60.0 },
+        "manifest_blob_key": { "type": "string", "minLength": 1 },
+        "manifest_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "exporters": {
+          "type": "object",
+          "required": ["voxcpm_train_jsonl", "cosyvoice_kaldi_prefix", "gptsovits_list"],
+          "properties": {
+            "voxcpm_train_jsonl": { "type": "string" },
+            "voxcpm_val_jsonl": { "type": ["string", "null"] },
+            "cosyvoice_kaldi_prefix": { "type": "string" },
+            "gptsovits_list": { "type": "string" }
+          }
+        },
+        "status": { "type": "string", "enum": ["READY", "ARCHIVED"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "TrainingJobRequest": {
+      "type": "object",
+      "required": ["snapshot_id"],
+      "properties": {
+        "snapshot_id": { "type": "string", "pattern": "^snap_[a-z0-9]{8,32}$" },
+        "engine": { "type": "string", "enum": ["voxcpm2", "voxcpm1.5"], "default": "voxcpm2" },
+        "provider": {
+          "type": ["string", "null"],
+          "enum": ["http-worker", "dginfra-batch", "mock", null]
+        },
+        "allow_evict_pinned": {
+          "type": "boolean",
+          "default": false,
+          "description": "Explicit opt-in required when provider='http-worker' (local rawbase RTX 3090) to permit Snapshot+Unpin/Stop+Restore of pinned llamacpp_qwen3vl_8b (tubelooker) and cosyvoice2."
+        },
+        "hyperparams": {
+          "type": "object",
+          "properties": {
+            "lora_r": { "type": "integer", "minimum": 4, "maximum": 128, "default": 32 },
+            "lora_alpha": { "type": "integer", "minimum": 4, "maximum": 256, "default": 32 },
+            "max_steps": { "type": "integer", "minimum": 100, "maximum": 5000, "default": 1000 },
+            "learning_rate": { "type": "number", "minimum": 0.000001, "maximum": 0.01, "default": 0.0001 },
+            "batch_size": { "type": "integer", "minimum": 1, "maximum": 16, "default": 2 },
+            "grad_accum_steps": { "type": "integer", "minimum": 1, "maximum": 64, "default": 8 },
+            "max_duration_secs": { "type": "integer", "minimum": 300, "maximum": 14400, "default": 3600 },
+            "su_budget": { "type": "number", "minimum": 0.5, "maximum": 100.0, "default": 5.0 }
+          }
+        }
+      }
+    },
+    "VoiceCheckpoint": {
+      "type": "object",
+      "required": [
+        "checkpoint_id",
+        "tenant_id",
+        "voice_id",
+        "job_id",
+        "snapshot_id",
+        "engine",
+        "base_model_id",
+        "artifact_key",
+        "artifact_sha256",
+        "artifact_size_bytes",
+        "metrics",
+        "is_active",
+        "created_at"
+      ],
+      "properties": {
+        "checkpoint_id": { "type": "string", "pattern": "^ckpt_[a-z0-9]{8,32}$" },
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "voice_id": { "type": "string", "pattern": "^voice_[a-z0-9_-]{3,48}$" },
+        "job_id": { "type": "string", "minLength": 1 },
+        "snapshot_id": { "type": "string", "pattern": "^snap_[a-z0-9]{8,32}$" },
+        "engine": { "type": "string", "enum": ["voxcpm2", "voxcpm1.5"] },
+        "base_model_id": { "type": "string", "minLength": 1 },
+        "artifact_key": { "type": "string", "minLength": 1 },
+        "artifact_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "artifact_size_bytes": { "type": "integer", "minimum": 1 },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "final_loss": { "type": ["number", "null"] },
+            "val_loss": { "type": ["number", "null"] },
+            "steps": { "type": "integer", "minimum": 1 },
+            "lora_r": { "type": "integer", "minimum": 4 },
+            "lora_alpha": { "type": "integer", "minimum": 4 },
+            "train_duration_sec": { "type": "number", "minimum": 0 },
+            "vram_peak_mb": { "type": ["integer", "null"], "minimum": 0 }
+          }
+        },
+        "is_active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "LoraSynthesisBinding": {
+      "type": "object",
+      "required": ["checkpoint_id", "engine", "lora_sha256"],
+      "properties": {
+        "checkpoint_id": {
+          "type": "string",
+          "pattern": "^ckpt_[a-z0-9]{8,32}$",
+          "description": "Primary managed LoRA binding key under llmserver loras/voxcpm/<checkpoint_id>/ (strictly rejects path traversal)."
+        },
+        "engine": { "type": "string", "enum": ["voxcpm2", "voxcpm1.5"] },
+        "lora_url": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Optional cross-host HMAC-signed fetch URL validated against host/scheme allowlist (anti-SSRF), size cap, and lora_sha256."
+        },
+        "lora_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    }
+  }
+}

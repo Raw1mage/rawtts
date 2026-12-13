@@ -1,0 +1,297 @@
+{
+  "diagram_title": "RawTTS Long-Audio Training Workflow (Phase 2A & 2B)",
+  "node_reference": "A0",
+  "activities": [
+    {
+      "id": "A1",
+      "title": "Ingest & Segment Long Audio",
+      "description": "Accept 5-60 min voice audio/video imports, extract mono PCM masters via ffmpeg, slice natural speech via CPU Silero VAD (3-12s), and run deterministic SNR/LUFS/clipping QC.",
+      "modules": [
+        {
+          "path": "backend/app/corpus/pipeline.py",
+          "responsibility": "Facade orchestrating async CORPUS_PREP import, ffmpeg extraction, VAD slicing, and QC persistence (<= 300 LOC)",
+          "exports": ["CorpusPrepFacade", "CorpusPrepOutcome"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A1: Ingest & Segment Long Audio",
+        "node_reference": "A1",
+        "activities": [
+          {
+            "id": "A11",
+            "title": "Validate & Extract Master",
+            "description": "Validate upload MIME/size/duration (5-60 min), persist raw import to BlobStore, and decode mono 48kHz master + 16kHz analysis WAV via ffmpeg.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/corpus/importer.py",
+                "responsibility": "Raw long-audio upload validation, BlobStore persistence, and bounded ffmpeg mono WAV extraction",
+                "exports": ["LongAudioImporter", "ExtractedAudioTracks"]
+              }
+            ]
+          },
+          {
+            "id": "A12",
+            "title": "Slice Speech via VAD",
+            "description": "Run CPU ONNX Silero VAD on 16kHz analysis track to detect pause boundaries and slice 3-12s segments from 48kHz master without mid-word cuts.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/corpus/slicer.py",
+                "responsibility": "Deterministic Silero VAD CPU ONNX speech-boundary segmentation and 3-12s slice extraction",
+                "exports": ["VadSpeechSlicer", "AudioSlice"]
+              }
+            ]
+          },
+          {
+            "id": "A13",
+            "title": "Score & Normalize Clips",
+            "description": "Apply AudioIngestService quality gates (-23 LUFS, SNR >= 18 dB, peak/clipping, SHA-256) and classify each slice as auto_approved, needs_review, or rejected.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/corpus/qc.py",
+                "responsibility": "Batch clip quality scoring, -23 LUFS normalization, and review_status classification reusing AudioIngestService primitives",
+                "exports": ["CorpusClipScorer", "ClipQcResult"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A1_AR1", "source": "EXTERNAL", "target": "A11:input", "type": "input", "label": "Long Media File" },
+          { "id": "A1_AR2", "source": "EXTERNAL", "target": "A11:control", "type": "control", "label": "Size & Duration Caps" },
+          { "id": "A1_AR3", "source": "EXTERNAL", "target": "A11:mechanism", "type": "mechanism", "label": "ffmpeg + BlobStore" },
+          { "id": "A1_AR4", "source": "A11:output", "target": "A12:input", "type": "input", "label": "48k & 16k WAV Tracks" },
+          { "id": "A1_AR5", "source": "EXTERNAL", "target": "A12:control", "type": "control", "label": "3-12s Pause Policy" },
+          { "id": "A1_AR6", "source": "EXTERNAL", "target": "A12:mechanism", "type": "mechanism", "label": "Silero VAD ONNX" },
+          { "id": "A1_AR7", "source": "A12:output", "target": "A13:input", "type": "input", "label": "Raw Speech Slices" },
+          { "id": "A1_AR8", "source": "EXTERNAL", "target": "A13:control", "type": "control", "label": "SNR & LUFS Gates" },
+          { "id": "A1_AR9", "source": "EXTERNAL", "target": "A13:mechanism", "type": "mechanism", "label": "AudioIngestService" },
+          { "id": "A1_AR10", "source": "A13:output", "target": "EXTERNAL", "type": "output", "label": "Scored Audio Clips" }
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "title": "Transcribe & Curate Corpus",
+      "description": "Run pluggable Taiwanese Traditional Chinese ASR, expose a minimalist Web Corpus Workbench for rapid human review, and freeze immutable multi-engine corpus snapshots.",
+      "modules": [
+        {
+          "path": "backend/app/corpus/router.py",
+          "responsibility": "REST & SSE endpoints for long-audio imports, clip review, bulk approval, and immutable snapshot freeze (<= 400 LOC)",
+          "exports": ["create_corpus_router"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A2: Transcribe & Curate Corpus",
+        "node_reference": "A2",
+        "activities": [
+          {
+            "id": "A21",
+            "title": "Run Pluggable ASR",
+            "description": "Transcribe approved/reviewable clips using RawTTS-side faster-whisper large-v3-turbo (zh-TW initial_prompt), optional WhisperX diarization, or mock (rawbase hosts zero ASR drivers).",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/corpus/asr.py",
+                "responsibility": "Pluggable RawTTS-side ASR provider protocol (faster-whisper, whisperx, mock; no rawbase ASR) with zh-TW prompt & confidence scoring",
+                "exports": ["AsrProvider", "AsrRouter", "TranscriptResult"]
+              }
+            ]
+          },
+          {
+            "id": "A22",
+            "title": "Review & Edit Clips",
+            "description": "Provide compact Web Studio Corpus Workbench to play clips, correct zh-TW/EN transcripts, approve/reject/bulk-approve slices, and observe SSE job progress.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/components/CorpusWorkbenchTab.tsx",
+                "responsibility": "Utilitarian minimalist corpus curation table/drawer with inline audio preview, transcript edit, and bulk QC actions",
+                "exports": ["CorpusWorkbenchTab"]
+              }
+            ]
+          },
+          {
+            "id": "A23",
+            "title": "Freeze & Export Snapshot",
+            "description": "Freeze approved clips into an immutable versioned rawtts-corpus-v1 snapshot in BlobStore and materialize engine manifests (voxcpm_jsonl, cosyvoice_kaldi, gptsovits_list).",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/corpus/exporter.py",
+                "responsibility": "Immutable corpus snapshot freezer and engine-specific manifest exporters (VoxCPM JSONL, CosyVoice Kaldi, GPT-SoVITS list)",
+                "exports": ["CorpusSnapshotExporter", "CorpusSnapshotManifest"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A2_AR1", "source": "EXTERNAL", "target": "A21:input", "type": "input", "label": "Scored Audio Clips" },
+          { "id": "A2_AR2", "source": "EXTERNAL", "target": "A21:control", "type": "control", "label": "zh-TW Prompt Config" },
+          { "id": "A2_AR3", "source": "EXTERNAL", "target": "A21:mechanism", "type": "mechanism", "label": "faster-whisper / ASR" },
+          { "id": "A2_AR4", "source": "A21:output", "target": "A22:input", "type": "input", "label": "Draft Transcripts" },
+          { "id": "A2_AR5", "source": "EXTERNAL", "target": "A22:control", "type": "control", "label": "Operator QC Review" },
+          { "id": "A2_AR6", "source": "EXTERNAL", "target": "A22:mechanism", "type": "mechanism", "label": "Web Studio UI" },
+          { "id": "A2_AR7", "source": "A22:output", "target": "A23:input", "type": "input", "label": "Approved Clip Set" },
+          { "id": "A2_AR8", "source": "EXTERNAL", "target": "A23:control", "type": "control", "label": "Corpus Schema v1" },
+          { "id": "A2_AR9", "source": "EXTERNAL", "target": "A23:mechanism", "type": "mechanism", "label": "BlobStore + Repo" },
+          { "id": "A2_AR10", "source": "A23:output", "target": "EXTERNAL", "type": "output", "label": "Frozen Corpus Bundle" }
+        ]
+      }
+    },
+    {
+      "id": "A3",
+      "title": "Orchestrate Satellite Training",
+      "description": "Enforce spoken-consent gate and dispatch VoxCPM2/v1.5 LoRA training jobs through pluggable TrainingProvider adapters (llmserver 3090 time-sharing, dginfra-batch, mock) with zero Control Plane GPU VRAM.",
+      "modules": [
+        {
+          "path": "backend/app/training/service.py",
+          "responsibility": "Facade coordinating consent gate, TrainingProvider dispatch, job ledger state machine, and cancellation (<= 350 LOC)",
+          "exports": ["TrainingFacade", "TrainingSubmission"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A3: Orchestrate Satellite Training",
+        "node_reference": "A3",
+        "activities": [
+          {
+            "id": "A31",
+            "title": "Gate Consent & Dispatch",
+            "description": "Verify voice spoken consent, frozen snapshot minimum duration, and single-active-job lock; persist JobKind.LORA_TRAIN record and emit dispatch payload.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/training/router.py",
+                "responsibility": "REST & SSE endpoints for submitting, listing, monitoring, and cancelling voice LoRA training jobs",
+                "exports": ["create_training_router"]
+              }
+            ]
+          },
+          {
+            "id": "A32",
+            "title": "Execute Satellite Runner",
+            "description": "Route training job without silent fallback to llmserver RTX 3090 time-shared /train/jobs (POST/GET/DELETE, allow_evict_pinned, Snapshot+Restore of pinned qwen3vl+cosyvoice2), non-disruptive daytime dginfra-batch cloud GPU (SU cap + teardown), or mock runner.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/training/providers/router.py",
+                "responsibility": "TrainingProvider protocol and non-fallback router across LlmserverTrainingProvider, DginfraBatchTrainingProvider, and MockTrainingProvider",
+                "exports": ["TrainingProvider", "TrainingRouter", "LlmserverTrainingProvider", "DginfraBatchTrainingProvider", "MockTrainingProvider"]
+              }
+            ]
+          },
+          {
+            "id": "A33",
+            "title": "Monitor & Reconcile Jobs",
+            "description": "Ingest satellite progress callbacks/polls (epoch, step, loss, val_loss, progress_seq), detect timeouts/OOM as indeterminate or failed, and enforce teardown/restore verification.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/training/monitor.py",
+                "responsibility": "Bounded job status polling, progress_seq monotonicity enforcement, timeout/OOM reconciliation, and SSE fan-out",
+                "exports": ["TrainingJobMonitor", "TrainingProgressEvent"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A3_AR1", "source": "EXTERNAL", "target": "A31:input", "type": "input", "label": "Frozen Corpus Bundle" },
+          { "id": "A3_AR2", "source": "EXTERNAL", "target": "A31:control", "type": "control", "label": "Consent & Budget Gate" },
+          { "id": "A3_AR3", "source": "EXTERNAL", "target": "A31:mechanism", "type": "mechanism", "label": "FastAPI + JobRepo" },
+          { "id": "A3_AR4", "source": "A31:output", "target": "A32:input", "type": "input", "label": "Training Job Spec" },
+          { "id": "A3_AR5", "source": "EXTERNAL", "target": "A32:control", "type": "control", "label": "VRAM & SU Limits" },
+          { "id": "A3_AR6", "source": "EXTERNAL", "target": "A32:mechanism", "type": "mechanism", "label": "llmserver / dginfra" },
+          { "id": "A3_AR7", "source": "A32:output", "target": "A33:input", "type": "input", "label": "Runner Handle & Logs" },
+          { "id": "A3_AR8", "source": "EXTERNAL", "target": "A33:control", "type": "control", "label": "Timeout & OOM Policy" },
+          { "id": "A3_AR9", "source": "EXTERNAL", "target": "A33:mechanism", "type": "mechanism", "label": "TrainingJobMonitor" },
+          { "id": "A3_AR10", "source": "A33:output", "target": "EXTERNAL", "type": "output", "label": "Trained LoRA Artifact" }
+        ]
+      }
+    },
+    {
+      "id": "A4",
+      "title": "Manage Checkpoints & A/B Serve",
+      "description": "Register versioned LoRA checkpoints in BlobStore/DB, bind active checkpoint_id/lora_url into REST/MCP synthesis, and provide Web Studio training & Zero-Shot vs LoRA A/B playground controls.",
+      "modules": [
+        {
+          "path": "backend/app/training/checkpoints.py",
+          "responsibility": "Versioned VoiceCheckpoint registry (register, verify SHA-256, activate, rollback, delete) syncing VoiceProfile.phase2_lora_artifact_key",
+          "exports": ["CheckpointRegistryService"]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A4: Manage Checkpoints & A/B Serve",
+        "node_reference": "A4",
+        "activities": [
+          {
+            "id": "A41",
+            "title": "Register & Promote Ckpts",
+            "description": "Validate safetensors SHA-256 and metadata, store in BlobStore, record voice_checkpoints row, and support atomic activate/rollback/delete.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/storage/training_repo.py",
+                "responsibility": "Persistence protocol and SQLite (PG-swappable) repository for long_audio_imports, corpus_snapshots, and voice_checkpoints",
+                "exports": ["TrainingRepository", "SQLiteTrainingRepository"]
+              }
+            ]
+          },
+          {
+            "id": "A42",
+            "title": "Bind LoRA in Synthesis",
+            "description": "Resolve optional checkpoint_id to signed lora_url in SynthesizeBody, HttpWorkerProvider, and Streamable-HTTP MCP tools without ever returning Base64 audio.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/synthesis/lora_binding.py",
+                "responsibility": "Checkpoint resolution, signed lora_url minting, and engine compatibility validation for REST and MCP synthesis",
+                "exports": ["resolve_synthesis_checkpoint", "LoraBinding"]
+              }
+            ]
+          },
+          {
+            "id": "A43",
+            "title": "Operate Training & A/B UI",
+            "description": "Render minimalist Training Control Panel (launch, SSE progress, checkpoint versions) and Playground Zero-Shot vs LoRA A/B switch.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/components/TrainingPanel.tsx",
+                "responsibility": "Utilitarian training launch, SSE progress monitor, checkpoint activation, and A/B trigger panel",
+                "exports": ["TrainingPanel"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A4_AR1", "source": "EXTERNAL", "target": "A41:input", "type": "input", "label": "Trained LoRA Artifact" },
+          { "id": "A4_AR2", "source": "EXTERNAL", "target": "A41:control", "type": "control", "label": "SHA-256 & Version Rule" },
+          { "id": "A4_AR3", "source": "EXTERNAL", "target": "A41:mechanism", "type": "mechanism", "label": "BlobStore + SQLite/PG" },
+          { "id": "A4_AR4", "source": "A41:output", "target": "A42:control", "type": "control", "label": "Active Checkpoint Ref" },
+          { "id": "A4_AR5", "source": "EXTERNAL", "target": "A42:input", "type": "input", "label": "Synthesis Request" },
+          { "id": "A4_AR6", "source": "EXTERNAL", "target": "A42:mechanism", "type": "mechanism", "label": "InferenceRouter + MCP" },
+          { "id": "A4_AR7", "source": "A42:output", "target": "A43:input", "type": "input", "label": "Signed A/B Audio URLs" },
+          { "id": "A4_AR8", "source": "EXTERNAL", "target": "A43:control", "type": "control", "label": "Frontend Design Rules" },
+          { "id": "A4_AR9", "source": "EXTERNAL", "target": "A43:mechanism", "type": "mechanism", "label": "Next.js Web Studio" },
+          { "id": "A4_AR10", "source": "A43:output", "target": "EXTERNAL", "type": "output", "label": "Published LoRA Voice" }
+        ]
+      }
+    }
+  ],
+  "arrows": [
+    { "id": "AR1", "source": "EXTERNAL", "target": "A1:input", "type": "input", "label": "Long Media (5-60m)" },
+    { "id": "AR2", "source": "EXTERNAL", "target": "A1:control", "type": "control", "label": "VAD & QC Thresholds" },
+    { "id": "AR3", "source": "EXTERNAL", "target": "A1:mechanism", "type": "mechanism", "label": "ffmpeg + Silero VAD" },
+    { "id": "AR4", "source": "A1:output", "target": "A2:input", "type": "input", "label": "Scored Audio Clips" },
+    { "id": "AR5", "source": "EXTERNAL", "target": "A2:control", "type": "control", "label": "zh-TW Corpus Rules" },
+    { "id": "AR6", "source": "EXTERNAL", "target": "A2:mechanism", "type": "mechanism", "label": "ASR + Web Workbench" },
+    { "id": "AR7", "source": "A2:output", "target": "A3:input", "type": "input", "label": "Frozen Corpus Bundle" },
+    { "id": "AR8", "source": "EXTERNAL", "target": "A3:control", "type": "control", "label": "Consent & GPU Policy" },
+    { "id": "AR9", "source": "EXTERNAL", "target": "A3:mechanism", "type": "mechanism", "label": "TrainingProvider" },
+    { "id": "AR10", "source": "A3:output", "target": "A4:input", "type": "input", "label": "Trained LoRA Weights" },
+    { "id": "AR11", "source": "EXTERNAL", "target": "A4:control", "type": "control", "label": "Engine & Auth Policy" },
+    { "id": "AR12", "source": "EXTERNAL", "target": "A4:mechanism", "type": "mechanism", "label": "Registry + MCP + UI" },
+    { "id": "AR13", "source": "A4:output", "target": "EXTERNAL", "type": "output", "label": "A/B LoRA Audio URLs" }
+  ]
+}

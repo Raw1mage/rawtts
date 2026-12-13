@@ -25,7 +25,15 @@ export type JobStatus =
   | "empty"
   | "indeterminate";
 
-export type JobKind = "single" | "deck_batch" | "lora_train";
+export type JobKind = "single" | "deck_batch" | "lora_train" | "corpus_prep";
+
+export type ReviewStatus =
+  | "auto_approved"
+  | "needs_review"
+  | "approved"
+  | "rejected";
+
+export type AsrProviderName = "faster-whisper" | "whisperx" | "mock";
 
 export interface AudioMetrics {
   duration_sec: number;
@@ -148,6 +156,9 @@ export interface JobProgressEvent {
   progress_seq: number;
   completed_items: number;
   total_items: number;
+  stage?: string | null;
+  error_code?: string | null;
+  error_message?: string | null;
 }
 
 export interface ApiErrorPayload {
@@ -186,6 +197,12 @@ export interface VoiceSampleRecord {
   lufs: number;
   peak_dbfs: number;
   is_primary: boolean;
+  source_import_id?: string | null;
+  review_status?: ReviewStatus;
+  asr_confidence?: number | null;
+  start_ms?: number | null;
+  end_ms?: number | null;
+  speaker_label?: string | null;
   created_at: string;
 }
 
@@ -203,4 +220,78 @@ export interface UploadPromptSampleResponse {
   voice: VoiceProfile;
   completed_prompts: number;
   total_prompts: number;
+}
+
+export interface LongAudioImport {
+  import_id: string;
+  tenant_id: string;
+  voice_id: string;
+  job_id: string;
+  filename: string;
+  mime_type: string;
+  raw_blob_key: string;
+  master_wav_key: string | null;
+  duration_sec: number | null;
+  total_clips: number;
+  approved_clips: number;
+  rejected_clips: number;
+  status: JobStatus;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LongAudioImportCreateResponse {
+  import_id: string;
+  job_id: string;
+  status: JobStatus;
+  progress_seq: number;
+}
+
+export interface LongAudioImportListResponse {
+  imports: LongAudioImport[];
+}
+
+export interface BulkReviewRequest {
+  sample_ids?: string[];
+  source_import_id?: string;
+  min_snr_db?: number;
+  min_asr_confidence?: number;
+  target_status: "approved" | "rejected";
+}
+
+export interface BulkReviewResponse {
+  updated_count: number;
+}
+
+export interface CorpusSnapshotExporters {
+  voxcpm_train_jsonl: string;
+  voxcpm_val_jsonl?: string | null;
+  cosyvoice_kaldi_prefix: string;
+  gptsovits_list: string;
+}
+
+export interface CorpusSnapshot {
+  snapshot_id: string;
+  tenant_id: string;
+  voice_id: string;
+  schema_version: string;
+  clip_count: number;
+  total_duration_sec: number;
+  manifest_blob_key: string;
+  manifest_sha256: string;
+  exporters: CorpusSnapshotExporters;
+  signed_urls?: Record<string, string | null | undefined>;
+  status: "READY" | "ARCHIVED";
+  created_at: string;
+}
+
+export interface CreateCorpusSnapshotResponse {
+  snapshot: CorpusSnapshot;
+  signed_urls: Record<string, string | null | undefined>;
+}
+
+export interface CorpusSnapshotListResponse {
+  snapshots: CorpusSnapshot[];
 }

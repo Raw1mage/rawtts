@@ -8,6 +8,13 @@ services:
         required: false
     environment:
       RAWTTS_DATA_DIR: /data
+      XDG_CACHE_HOME: /data/cache
+      HF_HOME: /data/cache/huggingface
+      TMPDIR: /data/cache/tmp
+      RAWTTS_SILERO_VAD_MODEL_PATH: /app/models/silero_vad.onnx
+      RAWTTS_ASR_DEVICE: ${RAWTTS_ASR_DEVICE:-cpu}
+      RAWTTS_ASR_COMPUTE_TYPE: ${RAWTTS_ASR_COMPUTE_TYPE:-int8}
+      RAWTTS_ASR_MODEL: ${RAWTTS_ASR_MODEL:-large-v3-turbo}
     volumes:
       - rawtts_data:/data
     restart: unless-stopped

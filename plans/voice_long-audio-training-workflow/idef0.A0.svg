@@ -1,0 +1,60 @@
+<svg width="1009.3" height="711.2" viewBox="-109.8 -120.0 1009.3 711.2" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="black" /></marker>
+<marker id="call_arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 M 0 2 L 6 5 L 0 8" fill="none" stroke="black" stroke-width="1" /></marker>
+</defs>
+<rect x="-109.8" y="-120.0" width="1009.3" height="711.2" fill="white" />
+<rect x="130.0" y="167.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A1" />
+<text x="230.0" y="198.8" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >A1</text>
+<text x="230.0" y="228.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >INGEST &amp; SEGMENT</text>
+<text x="230.0" y="248.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >LONG AUDIO</text>
+<rect x="459.7" y="167.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A2" />
+<text x="559.7" y="198.8" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >A2</text>
+<text x="559.7" y="228.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >TRANSCRIBE &amp;</text>
+<text x="559.7" y="248.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >CURATE CORPUS</text>
+<rect x="130.0" y="403.4" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A3" />
+<text x="230.0" y="434.4" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A3" >A3</text>
+<text x="230.0" y="464.4" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A3" >ORCHESTRATE</text>
+<text x="230.0" y="484.4" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A3" >SATELLITE TRAINING</text>
+<rect x="459.7" y="403.4" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A4" />
+<text x="559.7" y="434.4" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >A4</text>
+<text x="559.7" y="464.4" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >MANAGE CHECKPOINTS</text>
+<text x="559.7" y="484.4" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >&amp; A/B SERVE</text>
+<rect x="40.0" y="90.0" width="709.7" height="491.2" stroke="black" fill="none" stroke-width="2" />
+<rect x="162.9" y="-110.0" width="464.0" height="110.0" stroke="black" fill="white" stroke-width="1.5" data-id="A0" />
+<text x="394.9" y="-74.0" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A0" >A0</text>
+<text x="394.9" y="-44.0" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A0" >RAWTTS LONG-AUDIO TRAINING</text>
+<text x="394.9" y="-24.0" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A0" >WORKFLOW (PHASE 2A &amp; 2B)</text>
+<line x1="162.9" y1="-110.0" x2="40.0" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<line x1="626.9" y1="-110.0" x2="749.7" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<path d="M 330.0 217.8 L 459.7 217.8" stroke="black" stroke-width="1.2" data-arrow-id="AR4" data-waypoints="330.0,217.8 459.7,217.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 330.0 453.4 L 459.7 453.4" stroke="black" stroke-width="1.2" data-arrow-id="AR10" data-waypoints="330.0,453.4 459.7,453.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 659.7 217.8 L 689.7 217.8 Q 699.7 217.8 699.7 227.8 L 699.7 325.6 Q 699.7 335.6 689.7 335.6 L 100.0 335.6 Q 90.0 335.6 90.0 345.6 L 90.0 443.4 Q 90.0 453.4 100.0 453.4 L 130.0 453.4" stroke="black" stroke-width="1.2" data-arrow-id="AR7" data-waypoints="659.7,217.8 699.7,217.8 699.7,335.6 90.0,335.6 90.0,453.4 130.0,453.4" marker-end="url(#arrow)" fill="none" />
+<path d="M -10.0 217.8 L 130.0 217.8" stroke="black" stroke-width="1.2" data-arrow-id="AR1" data-waypoints="-10.0,217.8 130.0,217.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 132.0 L 230.0 167.8" stroke="black" stroke-width="1.2" data-arrow-id="AR2" data-waypoints="230.0,132.0 230.0,167.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 303.6 L 230.0 267.8" stroke="black" stroke-width="1.2" data-arrow-id="AR3" data-waypoints="230.0,303.6 230.0,267.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 559.7 132.0 L 559.7 167.8" stroke="black" stroke-width="1.2" data-arrow-id="AR5" data-waypoints="559.7,132.0 559.7,167.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 559.7 303.6 L 559.7 267.8" stroke="black" stroke-width="1.2" data-arrow-id="AR6" data-waypoints="559.7,303.6 559.7,267.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 367.6 L 230.0 403.4" stroke="black" stroke-width="1.2" data-arrow-id="AR8" data-waypoints="230.0,367.6 230.0,403.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 539.2 L 230.0 503.4" stroke="black" stroke-width="1.2" data-arrow-id="AR9" data-waypoints="230.0,539.2 230.0,503.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 559.7 367.6 L 559.7 403.4" stroke="black" stroke-width="1.2" data-arrow-id="AR11" data-waypoints="559.7,367.6 559.7,403.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 559.7 539.2 L 559.7 503.4" stroke="black" stroke-width="1.2" data-arrow-id="AR12" data-waypoints="559.7,539.2 559.7,503.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 659.7 453.4 L 799.7 453.4" stroke="black" stroke-width="1.2" data-arrow-id="AR13" data-waypoints="659.7,453.4 799.7,453.4" marker-end="url(#arrow)" fill="none" />
+<text x="230.0" y="121.4" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR2">VAD &amp; QC Thresholds</text>
+<text x="230.0" y="325.6" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR3">ffmpeg + Silero VAD</text>
+<text x="559.7" y="121.4" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR5">zh-TW Corpus Rules</text>
+<text x="559.7" y="325.6" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR6">ASR + Web Workbench</text>
+<text x="230.0" y="357.0" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR8">Consent &amp; GPU Policy</text>
+<text x="230.0" y="561.2" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR9">TrainingProvider</text>
+<text x="559.7" y="357.0" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR11">Engine &amp; Auth Policy</text>
+<text x="559.7" y="561.2" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR12">Registry + MCP + UI</text>
+<text x="394.9" y="212.1" font-size="16" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR4">Scored</text>
+<text x="394.9" y="231.5" font-size="16" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR4">Audio Clips</text>
+<text x="394.9" y="447.7" font-size="16" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR10">Trained</text>
+<text x="394.9" y="467.1" font-size="16" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR10">LoRA Weights</text>
+<text x="394.9" y="326.2" font-size="12" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR7">Frozen Corpus Bundle</text>
+<text x="-14.0" y="210.0" font-size="16" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR1">Long Media</text>
+<text x="-14.0" y="232.0" font-size="16" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR1">(5-60m)</text>
+<text x="803.7" y="445.6" font-size="16" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR13">A/B LoRA</text>
+<text x="803.7" y="467.6" font-size="16" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="AR13">Audio URLs</text>
+</svg>

@@ -7,6 +7,7 @@ import { PlaygroundDrawer } from "@/components/PlaygroundDrawer";
 import { StudioHeader } from "@/components/StudioHeader";
 import { CreateVoiceModal } from "@/components/StudioModals";
 import { DirectSampleModal } from "@/components/DirectSampleModal";
+import { CorpusWorkbenchTab } from "@/components/CorpusWorkbenchTab";
 import { VoiceTable } from "@/components/VoiceTable";
 import {
   ApiError,
@@ -57,6 +58,7 @@ export default function StudioPage() {
   const [loadingVoices, setLoadingVoices] = useState(false);
 
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
+  const [workspaceTab, setWorkspaceTab] = useState<"voices" | "corpus">("voices");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -252,23 +254,47 @@ export default function StudioPage() {
         <main className="registry-pane">
           <div className="toolbar-row">
             <div className="toolbar-group">
-              <select
-                className="select-ctrl"
-                aria-label="篩選聲線狀態"
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as VoiceStatus | "")
-                }
-              >
-                {STATUS_FILTERS.map((opt) => (
-                  <option key={opt.value || "all"} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-              <span className="cell-subline">
-                共 {voices.length} 筆 · 租戶 {tenantId}
-              </span>
+              <div className="workspace-switch" role="tablist" aria-label="工作區切換">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workspaceTab === "voices"}
+                  className={`workspace-switch-btn ${workspaceTab === "voices" ? "is-active" : ""}`}
+                  onClick={() => setWorkspaceTab("voices")}
+                >
+                  聲線列表
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workspaceTab === "corpus"}
+                  className={`workspace-switch-btn ${workspaceTab === "corpus" ? "is-active" : ""}`}
+                  onClick={() => setWorkspaceTab("corpus")}
+                >
+                  語料工作台
+                </button>
+              </div>
+              {workspaceTab === "voices" && (
+                <>
+                  <select
+                    className="select-ctrl"
+                    aria-label="篩選聲線狀態"
+                    value={statusFilter}
+                    onChange={(e) =>
+                      setStatusFilter(e.target.value as VoiceStatus | "")
+                    }
+                  >
+                    {STATUS_FILTERS.map((opt) => (
+                      <option key={opt.value || "all"} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="cell-subline">
+                    共 {voices.length} 筆 · 租戶 {tenantId}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="toolbar-group">
@@ -283,18 +309,33 @@ export default function StudioPage() {
             </div>
           </div>
 
-          <VoiceTable
-            voices={voices}
-            selectedVoiceId={selectedVoiceId}
-            loading={loadingVoices}
-            onSelectVoice={(voice) => {
-              setSelectedVoiceId(voice.voice_id);
-              setDrawerOpen(true);
-            }}
-            onOpenSample={(voice) => setSampleTarget(voice)}
-            onPublishVoice={(voice) => void handlePublish(voice)}
-            onDeleteVoice={(voice) => void handleDelete(voice)}
-          />
+          {workspaceTab === "voices" ? (
+            <VoiceTable
+              voices={voices}
+              selectedVoiceId={selectedVoiceId}
+              loading={loadingVoices}
+              onSelectVoice={(voice) => {
+                setSelectedVoiceId(voice.voice_id);
+                setDrawerOpen(true);
+              }}
+              onOpenSample={(voice) => setSampleTarget(voice)}
+              onOpenCorpus={(voice) => {
+                setSelectedVoiceId(voice.voice_id);
+                setWorkspaceTab("corpus");
+              }}
+              onPublishVoice={(voice) => void handlePublish(voice)}
+              onDeleteVoice={(voice) => void handleDelete(voice)}
+            />
+          ) : (
+            <CorpusWorkbenchTab
+              voices={voices}
+              selectedVoiceId={selectedVoiceId}
+              tenantId={tenantId}
+              latestProgress={latestProgress}
+              onSelectVoiceId={setSelectedVoiceId}
+              onNotify={notify}
+            />
+          )}
         </main>
 
         {drawerOpen && selectedVoice && (

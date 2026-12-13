@@ -21,6 +21,7 @@ from app.models import (
     LanguageTag,
     ProviderName,
     RecordingInvite,
+    SampleReviewStatus,
     SynthesisJob,
     SynthesisJobItem,
     VoiceProfile,
@@ -261,6 +262,8 @@ def _row_to_invite(row: aiosqlite.Row) -> RecordingInvite:
 
 
 def _row_to_sample(row: aiosqlite.Row) -> VoiceSample:
+    keys = set(row.keys())
+    raw_review = row["review_status"] if "review_status" in keys and row["review_status"] else "approved"
     return VoiceSample(
         sample_id=row["sample_id"],
         tenant_id=row["tenant_id"],
@@ -277,6 +280,12 @@ def _row_to_sample(row: aiosqlite.Row) -> VoiceSample:
         lufs=float(row["lufs"]),
         peak_dbfs=float(row["peak_dbfs"]),
         is_primary=bool(row["is_primary"]),
+        source_import_id=row["source_import_id"] if "source_import_id" in keys else None,
+        review_status=SampleReviewStatus(raw_review),
+        asr_confidence=float(row["asr_confidence"]) if "asr_confidence" in keys and row["asr_confidence"] is not None else None,
+        start_ms=int(row["start_ms"]) if "start_ms" in keys and row["start_ms"] is not None else None,
+        end_ms=int(row["end_ms"]) if "end_ms" in keys and row["end_ms"] is not None else None,
+        speaker_label=row["speaker_label"] if "speaker_label" in keys else None,
         created_at=datetime.fromisoformat(row["created_at"]),
     )
 

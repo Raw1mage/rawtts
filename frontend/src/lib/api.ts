@@ -1,12 +1,22 @@
 import type {
+  AsrProviderName,
+  BulkReviewRequest,
+  BulkReviewResponse,
+  CorpusSnapshot,
+  CorpusSnapshotListResponse,
+  CreateCorpusSnapshotResponse,
   HealthResponse,
   InviteCreateResponse,
   InvitePublicInfo,
   InviteUploadResponse,
   LanguageTag,
+  LongAudioImport,
+  LongAudioImportCreateResponse,
+  LongAudioImportListResponse,
   PromptSetResponse,
   ProviderName,
   PublishVoiceResponse,
+  ReviewStatus,
   SynthesisDeckResponse,
   SynthesisSingleResponse,
   UploadPromptSampleResponse,
@@ -405,9 +415,21 @@ export function fetchPromptSets(): Promise<PromptSetResponse> {
 export function fetchVoiceSamples(
   tenantId: string,
   voiceId: string,
+  filters?: {
+    reviewStatus?: ReviewStatus | "";
+    sourceImportId?: string;
+  },
 ): Promise<VoiceSampleListResponse> {
+  const params = new URLSearchParams();
+  if (filters?.reviewStatus) {
+    params.set("review_status", filters.reviewStatus);
+  }
+  if (filters?.sourceImportId) {
+    params.set("source_import_id", filters.sourceImportId);
+  }
+  const query = params.toString();
   return requestJson<VoiceSampleListResponse>(
-    `/api/voices/${encodeURIComponent(voiceId)}/samples`,
+    `/api/voices/${encodeURIComponent(voiceId)}/samples${query ? `?${query}` : ""}`,
     { tenantId },
   );
 }
@@ -473,4 +495,116 @@ export function deleteVoiceSample(
 
 export function getCorpusManifestUrl(voiceId: string): string {
   return resolveBlobUrl(`/api/voices/${encodeURIComponent(voiceId)}/corpus-manifest`);
+}
+
+export function createLongAudioImport(
+  tenantId: string,
+  voiceId: string,
+  payload: {
+    mediaFile: File;
+    asrProvider?: AsrProviderName;
+    enableDiarization?: boolean;
+    minClipSec?: number;
+    maxClipSec?: number;
+  },
+): Promise<LongAudioImportCreateResponse> {
+  const form = new FormData();
+  form.append("media_file", payload.mediaFile, payload.mediaFile.name);
+  if (payload.asrProvider) {
+    form.append("asr_provider", payload.asrProvider);
+  }
+  if (payload.enableDiarization !== undefined) {
+    form.append(
+      "enable_diarization",
+      payload.enableDiarization ? "true" : "false",
+    );
+  }
+  if (payload.minClipSec !== undefined) {
+    form.append("min_clip_sec", String(payload.minClipSec));
+  }
+  if (payload.maxClipSec !== undefined) {
+    form.append("max_clip_sec", String(payload.maxClipSec));
+  }
+  return requestJson<LongAudioImportCreateResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/long-audio-imports`,
+    {
+      method: "POST",
+      tenantId,
+      formData: form,
+    },
+  );
+}
+
+export async function listLongAudioImports(
+  tenantId: string,
+  voiceId: string,
+): Promise<LongAudioImport[]> {
+  const res = await requestJson<LongAudioImportListResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/long-audio-imports`,
+    { tenantId },
+  );
+  return res.imports;
+}
+
+export function patchVoiceSample(
+  tenantId: string,
+  voiceId: string,
+  sampleId: string,
+  payload: {
+    transcript?: string;
+    review_status?: ReviewStatus;
+  },
+): Promise<{ sample: VoiceSampleRecord }> {
+  return requestJson<{ sample: VoiceSampleRecord }>(
+    `/api/voices/${encodeURIComponent(voiceId)}/samples/${encodeURIComponent(sampleId)}`,
+    {
+      method: "PATCH",
+      tenantId,
+      body: payload,
+    },
+  );
+}
+
+export function bulkReviewVoiceSamples(
+  tenantId: string,
+  voiceId: string,
+  payload: BulkReviewRequest,
+): Promise<BulkReviewResponse> {
+  return requestJson<BulkReviewResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/samples/bulk-review`,
+    {
+      method: "POST",
+      tenantId,
+      body: payload,
+    },
+  );
+}
+
+export function createCorpusSnapshot(
+  tenantId: string,
+  voiceId: string,
+  payload?: {
+    include_prompt_bank?: boolean;
+    val_split_ratio?: number;
+  },
+): Promise<CreateCorpusSnapshotResponse> {
+  return requestJson<CreateCorpusSnapshotResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/corpus-snapshots`,
+    {
+      method: "POST",
+      tenantId,
+      body: payload ?? {},
+    },
+  );
+}
+
+export async function listCorpusSnapshots(
+  tenantId: string,
+  voiceId: string,
+): Promise<CorpusSnapshot[]> {
+  const res = await requestJson<CorpusSnapshotListResponse>(
+    `/api/voices/${encodeURIComponent(voiceId)}/corpus-snapshots`,
+    { tenantId },
+  );
+  return res.snapshots;
 }

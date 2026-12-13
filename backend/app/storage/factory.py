@@ -17,6 +17,7 @@ from app.storage.repository import (
     SQLiteVoiceRepository,
     VoiceRepository,
 )
+from app.storage.training_repo import SQLiteTrainingRepository, TrainingRepository
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +109,7 @@ class StorageBundle:
     voice_repo: VoiceRepository
     job_repo: JobRepository
     blob_store: BlobStore
+    training_repo: TrainingRepository
 
 
 def create_storage_bundle(config: StorageConfig | None = None) -> StorageBundle:
@@ -152,6 +154,7 @@ def create_storage_bundle(config: StorageConfig | None = None) -> StorageBundle:
     db_manager = SQLiteConnectionManager(sqlite_path)
     voice_repo = SQLiteVoiceRepository(db_manager)
     job_repo = SQLiteJobRepository(db_manager)
+    training_repo = SQLiteTrainingRepository(db_manager)
     blob_store = LocalBlobStore(
         root_dir=cfg.data_dir / "blobs",
         signing_secret=cfg.signing_secret,
@@ -163,4 +166,5 @@ def create_storage_bundle(config: StorageConfig | None = None) -> StorageBundle:
         voice_repo=voice_repo,
         job_repo=job_repo,
         blob_store=blob_store,
+        training_repo=training_repo,
     )
