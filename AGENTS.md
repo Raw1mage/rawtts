@@ -18,5 +18,5 @@ RawTTS is a multi-tenant Web + MCP custom voice cloning and TTS platform targeti
 
 - **Web UI**: Follow utilitarian minimalist standards (`frontend-design` skill) — no decorative SaaS fluff, lazy event-driven updates (SSE), mobile chrome `<= 64px`.
 - **Stealth UXBR**: Embed `data-visibility="paired-only"` UXBR overlay by default with `NEXT_PUBLIC_UXBR_ENABLED=false` kill-switch; keep `issues/assets/` gitignored.
-- **Voice Consent & Safety**: Require spoken consent verification before publishing custom voices; never commit `.env*`, API keys, bearer tokens, or Google ADC files.
+- **Voice Consent & Safety**: Spoken consent recording is optional and no longer a hard gate across onboarding, publish, training, or singing (`consent_verified_at` is auto-stamped on ingest as an audit timestamp); never commit `.env*`, API keys, bearer tokens, or Google ADC files.
 - **Dockerlab Deployment**: Package reproducible `Dockerfile` + `docker-compose.yml` for `dockerlab`. Live deployment or service restarts require explicit operator approval.

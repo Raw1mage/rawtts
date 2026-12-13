@@ -406,14 +406,16 @@ export function uploadInviteAudio(
   inviteToken: string,
   payload: {
     referenceAudio: Blob;
-    consentAudio: Blob;
+    consentAudio?: Blob;
     refTranscript: string;
     consentCode?: string;
   },
 ): Promise<InviteUploadResponse> {
   const form = new FormData();
   form.append("reference_audio", payload.referenceAudio, "reference.wav");
-  form.append("consent_audio", payload.consentAudio, "consent.wav");
+  if (payload.consentAudio) {
+    form.append("consent_audio", payload.consentAudio, "consent.wav");
+  }
   form.append("ref_transcript", payload.refTranscript);
   if (payload.consentCode) {
     form.append("consent_code", payload.consentCode);

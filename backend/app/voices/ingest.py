@@ -12,10 +12,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from app.corpus.asr import AsrProvider
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import AudioMetrics, VoiceProfile, VoiceSample, VoiceStatus, utc_now
 from app.storage.blob_store import BlobStore
 from app.storage.repository import VoiceRepository
+from app.voices.auto_asr import auto_transcribe_wav_bytes
 from app.voices.prompt_sets import PROMPT_SET_V1, get_prompt_by_id
 from app.voices.service import VoiceService
 
@@ -29,12 +31,13 @@ ACTIVE_FRAME_RMS_FLOOR = 0.002
 
 @dataclass(frozen=True, slots=True)
 class IngestResult:
-    """Typed result returned by AudioIngestService.ingest_clip."""
+    """Typed result returned by AudioIngestService.ingest_clip / ingest_direct_sample."""
 
     outcome: OutcomeClass
     voice: VoiceProfile
     metrics: AudioMetrics
     preview_url: str
+    transcript_auto_generated: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,53 +202,54 @@ def _analyze_and_normalize(
 
 
 class AudioIngestService:
-    """Server-side audio and consent verification gate (A12)."""
+    """Server-side audio normalization, optional consent archival, and best-effort auto-ASR (A12)."""
 
     def __init__(
         self,
         voice_repo: VoiceRepository,
         blob_store: BlobStore,
         voice_service: VoiceService,
+        *,
+        auto_asr_provider: AsrProvider | None = None,
+        auto_asr_timeout_sec: float | None = None,
     ) -> None:
         self._repo = voice_repo
         self._blobs = blob_store
         self._voices = voice_service
+        self._auto_asr = auto_asr_provider
+        self._auto_asr_timeout_sec = auto_asr_timeout_sec
 
     async def ingest_clip(
         self,
         raw_token: str,
         *,
         reference_wav: bytes,
-        consent_wav: bytes,
-        ref_transcript: str,
+        consent_wav: bytes | None = None,
+        ref_transcript: str = "",
         consent_code: str | None = None,
     ) -> IngestResult:
-        """Validate invite, consent, and reference WAV; normalize to -23 LUFS and persist."""
+        """Validate invite and reference WAV (optional consent WAV), normalize to -23 LUFS, and persist."""
+        _ = consent_code  # Retained for backward-compatible invite payloads; consent gate retired
         invite, voice = await self._voices.validate_invite(raw_token)
 
-        if not consent_wav:
-            raise RawTTSError(
-                ErrorCode.CONSENT_MISSING,
-                "Spoken consent WAV recording is required",
+        # Validate reference (and optional consent) clips BEFORE any DB/blob mutation
+        norm_consent_wav: bytes | None = None
+        if consent_wav:
+            norm_consent_wav, _ = _analyze_and_normalize(
+                consent_wav,
+                enforce_snr=False,
             )
-        if consent_code is not None and consent_code.strip() != invite.consent_code:
-            raise RawTTSError(
-                ErrorCode.CONSENT_MISSING,
-                "Spoken consent verification code does not match invite",
-            )
-
-        # Validate consent and reference clips BEFORE any DB/blob mutation
-        norm_consent_wav, _ = _analyze_and_normalize(
-            consent_wav,
-            enforce_snr=False,
-        )
         norm_ref_wav, metrics = _analyze_and_normalize(
             reference_wav,
             enforce_snr=True,
         )
 
         ref_key = f"voices/{voice.voice_id}/ref_{invite.invite_id}.wav"
-        consent_key = f"voices/{voice.voice_id}/consent_{invite.invite_id}.wav"
+        consent_key = (
+            f"voices/{voice.voice_id}/consent_{invite.invite_id}.wav"
+            if norm_consent_wav is not None
+            else None
+        )
         result = await self._persist_ingested_sample(
             voice,
             ref_key=ref_key,
@@ -263,7 +267,7 @@ class AudioIngestService:
         voice_id: str,
         *,
         reference_wav: bytes,
-        ref_transcript: str,
+        ref_transcript: str = "",
         consent_wav: bytes | None = None,
     ) -> IngestResult:
         """Validate and ingest a reference WAV directly from Studio UI without an invite token."""
@@ -307,6 +311,15 @@ class AudioIngestService:
         consent_key: str | None,
         norm_consent_wav: bytes | None,
     ) -> IngestResult:
+        clean_transcript = (ref_transcript or "").strip()
+        transcript_auto_generated = False
+        if not clean_transcript:
+            clean_transcript, transcript_auto_generated = await auto_transcribe_wav_bytes(
+                norm_ref_wav,
+                asr_provider=self._auto_asr,
+                timeout_sec=self._auto_asr_timeout_sec,
+            )
+
         await self._blobs.put_blob(ref_key, norm_ref_wav, content_type="audio/wav")
         if consent_key is not None and norm_consent_wav is not None:
             await self._blobs.put_blob(consent_key, norm_consent_wav, content_type="audio/wav")
@@ -314,7 +327,7 @@ class AudioIngestService:
         now = utc_now()
         self._voices.assert_transition(voice.status, VoiceStatus.PREVIEW_READY)
         voice.ref_audio_key = ref_key
-        voice.ref_transcript = ref_transcript.strip()
+        voice.ref_transcript = clean_transcript
         if consent_key is not None:
             voice.consent_audio_key = consent_key
         voice.consent_verified_at = now
@@ -329,6 +342,7 @@ class AudioIngestService:
             voice=updated_voice,
             metrics=metrics,
             preview_url=preview_url,
+            transcript_auto_generated=transcript_auto_generated,
         )
 
     def sign_blob_url(self, key: str, *, ttl_seconds: int = 900) -> str:
@@ -412,13 +426,20 @@ class AudioIngestService:
         saved_sample = await self._repo.upsert_prompt_sample(sample)
 
         updated_voice = voice
+        now = utc_now()
+        needs_update = False
+        if voice.consent_verified_at is None:
+            voice.consent_verified_at = now
+            needs_update = True
         if is_primary:
             if voice.status.value in ("DRAFT", "PENDING_CONSENT"):
                 voice.status = VoiceStatus.PREVIEW_READY
             voice.ref_audio_key = saved_sample.audio_key
             voice.ref_transcript = saved_sample.transcript
             voice.audio_metrics = metrics
-            voice.updated_at = utc_now()
+            needs_update = True
+        if needs_update:
+            voice.updated_at = now
             updated_voice = await self._repo.update_voice(voice)
 
         all_samples = await self._repo.list_samples(tenant_id, voice.voice_id)

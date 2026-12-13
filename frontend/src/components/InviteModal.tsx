@@ -115,7 +115,7 @@ export function InviteModal({
           ) : (
             <>
               <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                請將此免登入連結傳送給講者，講者需先唸出授權聲明與驗證碼再錄製樣本：
+                請將此免登入連結傳送給講者，講者可直接進行無稿直錄或依提詞腳本錄製樣本：
               </div>
 
               <div style={{ display: "flex", gap: 6 }}>
@@ -145,17 +145,7 @@ export function InviteModal({
                   fontSize: 13,
                 }}
               >
-                <div>
-                  <strong>授權驗證碼：</strong>
-                  <span style={{ fontFamily: "var(--font-mono)" }}>
-                    {invite.consent_code}
-                  </span>
-                </div>
-                <div style={{ marginTop: 4 }}>
-                  <strong>授權聲明：</strong>
-                  {invite.consent_phrase}
-                </div>
-                <div style={{ marginTop: 4, fontSize: 12, color: "var(--text-muted)" }}>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                   到期時間：{new Date(invite.expires_at).toLocaleString()}
                 </div>
               </div>

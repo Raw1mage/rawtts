@@ -1,4 +1,4 @@
-"""Lyrics, style prompt, duration, mode, and voice-consent validator for Phase 3B songs (A31 leaf)."""
+"""Lyrics, style prompt, duration, mode, and voice reference validator for Phase 3B songs (A31 leaf)."""
 
 from __future__ import annotations
 
@@ -179,11 +179,6 @@ class LyricsPromptValidator:
         ckpt_engine: str | None = None
 
         if clean_mode == "voice_cloned":
-            if voice.consent_verified_at is None:
-                raise _reject(
-                    ErrorCode.CONSENT_MISSING,
-                    f"Voice '{voice_id}' lacks verified spoken consent required for voice_cloned singing",
-                )
             ckpt_id, ckpt_engine = await self._singing_validator._resolve_checkpoint(
                 tenant_id, voice_id, checkpoint_id
             )

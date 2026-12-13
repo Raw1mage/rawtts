@@ -102,15 +102,14 @@ export default function InviteRecorderPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [activeSlot, setActiveSlot] = useState<RecordingSlot | null>(null);
+  const [recording, setRecording] = useState(false);
   const [liveTelemetry, setLiveTelemetry] =
     useState<LiveAudioTelemetry | null>(null);
   const recorderRef = useRef<WebAudioWavRecorder | null>(null);
 
-  const [consentRec, setConsentRec] = useState<RecordedWav | null>(null);
+  const [recordStyle, setRecordStyle] = useState<"free" | "script">("free");
   const [referenceRec, setReferenceRec] = useState<RecordedWav | null>(null);
   const [refTranscript, setRefTranscript] = useState("");
-  const [consentCodeInput, setConsentCodeInput] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -124,8 +123,6 @@ export default function InviteRecorderPage() {
     getInvitePublic(token)
       .then((info) => {
         setInvite(info);
-        setRefTranscript(info.prompt_script.join(" "));
-        setConsentCodeInput(info.consent_code);
         setLoadError(null);
       })
       .catch((err) => {
@@ -138,14 +135,14 @@ export default function InviteRecorderPage() {
       .finally(() => setLoading(false));
   }, [token]);
 
-  const handleStartRecording = async (slot: RecordingSlot) => {
-    if (activeSlot) return;
+  const handleStartRecording = async () => {
+    if (recording) return;
     setSubmitError(null);
     const recorder = new WebAudioWavRecorder();
     recorderRef.current = recorder;
     try {
       await recorder.start((t) => setLiveTelemetry(t));
-      setActiveSlot(slot);
+      setRecording(true);
     } catch (err) {
       recorderRef.current = null;
       setSubmitError(
@@ -156,35 +153,23 @@ export default function InviteRecorderPage() {
 
   const handleStopRecording = async () => {
     const recorder = recorderRef.current;
-    const slot = activeSlot;
-    if (!recorder || !slot) return;
+    if (!recorder || !recording) return;
     try {
       const recorded = await recorder.stop();
-      if (slot === "consent") {
-        setConsentRec(recorded);
-      } else {
-        setReferenceRec(recorded);
-      }
+      setReferenceRec(recorded);
     } finally {
       recorderRef.current = null;
-      setActiveSlot(null);
+      setRecording(false);
       setLiveTelemetry(null);
     }
   };
 
-  const handleFileFallback = async (
-    slot: RecordingSlot,
-    file: File | undefined,
-  ) => {
+  const handleFileFallback = async (file: File | undefined) => {
     if (!file) return;
     setSubmitError(null);
     try {
       const parsed = await inspectWavFile(file);
-      if (slot === "consent") {
-        setConsentRec(parsed);
-      } else {
-        setReferenceRec(parsed);
-      }
+      setReferenceRec(parsed);
     } catch (err) {
       setSubmitError(
         err instanceof Error ? err.message : "WAV 檔案讀取失敗",
@@ -193,22 +178,16 @@ export default function InviteRecorderPage() {
   };
 
   const handleSubmit = async () => {
-    if (!consentRec || !referenceRec) {
-      setSubmitError("請先完成授權聲明錄音與語音樣本錄音。");
-      return;
-    }
-    if (!refTranscript.trim()) {
-      setSubmitError("請填寫參考語音對應逐字稿。");
+    if (!referenceRec) {
+      setSubmitError("請先錄製或上傳語音樣本。");
       return;
     }
     setSubmitting(true);
     setSubmitError(null);
     try {
       const res = await uploadInviteAudio(token, {
-        consentAudio: consentRec.blob,
         referenceAudio: referenceRec.blob,
         refTranscript: refTranscript.trim(),
-        consentCode: consentCodeInput.trim() || undefined,
       });
       setUploadResult(res);
     } catch (err) {
@@ -266,99 +245,72 @@ export default function InviteRecorderPage() {
               </div>
             </section>
 
-            {/* Step 1: Consent Recording */}
             <section className="panel-box">
-              <div style={{ fontWeight: 600 }}>
-                步驟 1：唸出授權聲明與驗證碼 (約 3–10 秒)
-              </div>
               <div
                 style={{
-                  border: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  padding: 12,
-                  fontSize: 15,
-                  lineHeight: 1.6,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8,
                 }}
               >
-                「{invite.consent_phrase}」
-              </div>
-
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {activeSlot === "consent" ? (
+                <span style={{ fontWeight: 600 }}>
+                  語音樣本錄製 (保持安靜環境 SNR &ge; 18 dB)
+                </span>
+                <div className="corpus-filter-tabs" role="tablist" aria-label="錄音方式">
                   <button
                     type="button"
-                    className="action-btn action-btn-primary"
-                    style={{ background: "var(--err)", borderColor: "var(--err)" }}
-                    onClick={() => void handleStopRecording()}
+                    role="tab"
+                    aria-selected={recordStyle === "free"}
+                    className={`corpus-filter-tab ${recordStyle === "free" ? "is-active" : ""}`}
+                    disabled={recording}
+                    onClick={() => setRecordStyle("free")}
                   >
-                    停止授權錄音
+                    無稿直錄
                   </button>
-                ) : (
                   <button
                     type="button"
-                    className="action-btn action-btn-primary"
-                    disabled={activeSlot !== null || submitting}
-                    onClick={() => void handleStartRecording("consent")}
+                    role="tab"
+                    aria-selected={recordStyle === "script"}
+                    className={`corpus-filter-tab ${recordStyle === "script" ? "is-active" : ""}`}
+                    disabled={recording}
+                    onClick={() => {
+                      setRecordStyle("script");
+                      if (!refTranscript.trim() && invite.prompt_script.length > 0) {
+                        setRefTranscript(invite.prompt_script.join(" "));
+                      }
+                    }}
                   >
-                    <IconMic size={14} />
-                    <span>{consentRec ? "重錄授權聲明" : "開始錄製授權聲明"}</span>
+                    照稿朗讀
                   </button>
-                )}
-
-                <label className="action-btn" style={{ cursor: "pointer" }}>
-                  <span>上傳 .wav 檔案</span>
-                  <input
-                    type="file"
-                    accept=".wav,audio/wav"
-                    hidden
-                    onChange={(e) =>
-                      void handleFileFallback("consent", e.target.files?.[0])
-                    }
-                  />
-                </label>
+                </div>
               </div>
 
-              {activeSlot === "consent" && (
-                <MeterPanel label="即時收音監測" telemetry={liveTelemetry} />
+              {recordStyle === "free" ? (
+                <div className="cell-subline">
+                  自由說話 10–30 秒即可，不需照稿；送出後系統會自動轉寫逐字稿，也可選擇手動補填。
+                </div>
+              ) : (
+                <div
+                  style={{
+                    border: "1px solid var(--border)",
+                    background: "var(--bg)",
+                    padding: 14,
+                    fontSize: 16,
+                    lineHeight: 1.75,
+                  }}
+                >
+                  {invite.prompt_script.map((line, i) => (
+                    <p key={i} style={{ margin: i === 0 ? 0 : "8px 0 0" }}>
+                      {line}
+                    </p>
+                  ))}
+                </div>
               )}
-              {consentRec && activeSlot !== "consent" && (
-                <>
-                  <MeterPanel
-                    label="已錄製授權音檔"
-                    telemetry={consentRec.metrics}
-                  />
-                  <audio
-                    controls
-                    src={consentRec.url}
-                    style={{ width: "100%" }}
-                  />
-                </>
-              )}
-            </section>
-
-            {/* Step 2: Teleprompter Reference Recording */}
-            <section className="panel-box">
-              <div style={{ fontWeight: 600 }}>
-                步驟 2：朗讀提詞機腳本 (保持安靜環境 SNR &ge; 18 dB)
-              </div>
-              <div
-                style={{
-                  border: "1px solid var(--border)",
-                  background: "var(--bg)",
-                  padding: 14,
-                  fontSize: 16,
-                  lineHeight: 1.75,
-                }}
-              >
-                {invite.prompt_script.map((line, i) => (
-                  <p key={i} style={{ margin: i === 0 ? 0 : "8px 0 0" }}>
-                    {line}
-                  </p>
-                ))}
-              </div>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {activeSlot === "reference" ? (
+                {recording ? (
                   <button
                     type="button"
                     className="action-btn action-btn-primary"
@@ -371,8 +323,8 @@ export default function InviteRecorderPage() {
                   <button
                     type="button"
                     className="action-btn action-btn-primary"
-                    disabled={activeSlot !== null || submitting}
-                    onClick={() => void handleStartRecording("reference")}
+                    disabled={submitting}
+                    onClick={() => void handleStartRecording()}
                   >
                     <IconMic size={14} />
                     <span>{referenceRec ? "重錄語音樣本" : "開始錄製語音樣本"}</span>
@@ -386,16 +338,16 @@ export default function InviteRecorderPage() {
                     accept=".wav,audio/wav"
                     hidden
                     onChange={(e) =>
-                      void handleFileFallback("reference", e.target.files?.[0])
+                      void handleFileFallback(e.target.files?.[0])
                     }
                   />
                 </label>
               </div>
 
-              {activeSlot === "reference" && (
+              {recording && (
                 <MeterPanel label="即時收音監測" telemetry={liveTelemetry} />
               )}
-              {referenceRec && activeSlot !== "reference" && (
+              {referenceRec && !recording && (
                 <>
                   <MeterPanel
                     label="已錄製樣本音檔"
@@ -411,26 +363,14 @@ export default function InviteRecorderPage() {
 
               <label className="field">
                 <span className="field-label">
-                  參考音檔逐字稿 (可微調以符合實際朗讀內容)
+                  參考音檔逐字稿（選填：留空送出將自動轉寫）
                 </span>
                 <textarea
-                  rows={6}
+                  rows={recordStyle === "free" ? 3 : 6}
                   className="textarea-ctrl textarea-script"
+                  placeholder="選填：留空送出將自動轉寫（若手動填寫請與實際說話內容一致）"
                   value={refTranscript}
                   onChange={(e) => setRefTranscript(e.target.value)}
-                />
-              </label>
-
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                  授權驗證碼
-                </span>
-                <input
-                  type="text"
-                  className="input-ctrl"
-                  style={{ width: 140, fontFamily: "var(--font-mono)" }}
-                  value={consentCodeInput}
-                  onChange={(e) => setConsentCodeInput(e.target.value)}
                 />
               </label>
 
@@ -444,9 +384,7 @@ export default function InviteRecorderPage() {
                 type="button"
                 className="action-btn action-btn-primary"
                 style={{ minHeight: 46 }}
-                disabled={
-                  submitting || activeSlot !== null || !consentRec || !referenceRec
-                }
+                disabled={submitting || recording || !referenceRec}
                 onClick={() => void handleSubmit()}
               >
                 {submitting ? "上傳與音質檢核中..." : "送出錄音並完成聲線建置"}
@@ -461,6 +399,14 @@ export default function InviteRecorderPage() {
                 <div style={{ fontWeight: 700, color: "var(--ok)" }}>
                   上傳與伺服器音質檢核通過 ({uploadResult.voice.status})
                 </div>
+                {uploadResult.voice.ref_transcript && (
+                  <div style={{ fontSize: 13 }}>
+                    {uploadResult.transcript_auto_generated
+                      ? "系統自動轉寫逐字稿："
+                      : "逐字稿："}
+                    「{uploadResult.voice.ref_transcript}」
+                  </div>
+                )}
                 <div className="cell-subline">
                   時長 {uploadResult.metrics.duration_sec.toFixed(2)}s · 採樣率{" "}
                   {uploadResult.metrics.sample_rate}Hz · SNR{" "}

@@ -57,16 +57,14 @@
   },
   {
     "id": "TV-04",
-    "category": "training_consent_and_lock_gate",
-    "description": "Training submission without verified spoken consent is blocked with 409 CONSENT_MISSING, and duplicate active training on the same voice is blocked with 409 TRAINING_JOB_ALREADY_ACTIVE",
+    "category": "training_optional_consent_and_lock_gate",
+    "description": "Training submission succeeds for legacy voices with consent_verified_at=null (spoken consent retired site-wide 2026-12-13), while duplicate active training on the same voice remains blocked with 409 TRAINING_JOB_ALREADY_ACTIVE",
     "input": {
       "unconsented_voice_consent_verified_at": null,
       "concurrent_second_submit": true
     },
     "expected": {
-      "unconsented_http_status": 409,
-      "unconsented_error_code": "CONSENT_MISSING",
-      "unconsented_outcome": "not-run",
+      "unconsented_http_status": 202,
       "duplicate_http_status": 409,
       "duplicate_error_code": "TRAINING_JOB_ALREADY_ACTIVE"
     }

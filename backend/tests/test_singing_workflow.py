@@ -276,26 +276,60 @@ async def test_tv01_cover_happy_path_ffmpeg_remix_sse_and_signed_urls(tmp_path: 
 
 
 @pytest.mark.asyncio
-async def test_tv02_consent_hard_gate_blocks_before_gpu_or_db(tmp_path: Path) -> None:
-    """TV-02: Unconsented voice fails fast 409 CONSENT_MISSING with zero DB singing_jobs and zero GPU calls."""
+async def test_tv02_optional_consent_and_reference_missing_hard_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TV-02: Legacy voice with consent_verified_at=None succeeds; missing reference fails fast 409 VOICE_REFERENCE_MISSING."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
     app = _build_app(tmp_path)
     auth = {"Authorization": f"Bearer {TEST_TOKEN}"}
 
     async with app.router.lifespan_context(app):
-        await _seed_voice(app, voice_id="voice_tv02", consented=False)
+        await _seed_voice(app, voice_id="voice_tv02_noref", consented=False, with_reference=False)
+        await _seed_voice(app, voice_id="voice_tv02_legacy", consented=False, with_reference=True)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            # Voice without usable reference audio fails fast with 409 VOICE_REFERENCE_MISSING
             resp = await client.post(
-                "/api/voices/voice_tv02/singing-covers",
+                "/api/voices/voice_tv02_noref/singing-covers",
                 headers=auth,
                 files={"file": ("song.wav", _make_wav_bytes(), "audio/wav")},
             )
             assert resp.status_code == 409
             err = resp.json()
-            assert err["error_code"] == ErrorCode.CONSENT_MISSING.value
+            assert err["error_code"] == ErrorCode.VOICE_REFERENCE_MISSING.value
             assert err["outcome"] == OutcomeClass.NOT_RUN.value
 
-            jobs = await app.state.storage_bundle.singing_repo.list_jobs("default", "voice_tv02")
+            jobs = await app.state.storage_bundle.singing_repo.list_jobs("default", "voice_tv02_noref")
             assert jobs == []
+
+            # Legacy voice with consent_verified_at=None and valid reference audio is NOT blocked (cover & voice_cloned)
+            ok_resp = await client.post(
+                "/api/voices/voice_tv02_legacy/singing-covers",
+                headers=auth,
+                files={"file": ("song.wav", _make_wav_bytes(), "audio/wav")},
+            )
+            assert ok_resp.status_code == 202
+            sjob_id = ok_resp.json()["singing_job_id"]
+            res = await app.state.singing_cover_facade.await_job(sjob_id, timeout_sec=30.0)
+            assert res is not None
+            assert res.outcome == OutcomeClass.OK
+
+            song_ok = await client.post(
+                "/api/voices/voice_tv02_legacy/song-generations",
+                headers=auth,
+                json={
+                    "lyrics": "[verse]\n台北的夜晚微風吹過",
+                    "style_prompt": "Mandopop ballad",
+                    "duration_sec": 45,
+                    "mode": "voice_cloned",
+                },
+            )
+            assert song_ok.status_code == 202
+            song_res = await app.state.singing_song_facade.await_job(
+                song_ok.json()["singing_job_id"], timeout_sec=30.0
+            )
+            assert song_res is not None
+            assert song_res.outcome == OutcomeClass.OK
 
 
 @pytest.mark.asyncio
@@ -630,8 +664,10 @@ async def test_tv05_phase3b_song_base_only_mode_and_validation_gates(
             assert bad_dur.status_code == 422
             assert bad_dur.json()["error_code"] == ErrorCode.SINGING_DURATION_OUT_OF_RANGE.value
 
-            unconsented_clone = await client.post(
-                "/api/voices/voice_tv05_unconsented/song-generations",
+            # Voice without reference audio is blocked with 409 VOICE_REFERENCE_MISSING (zero composer/sep/svc calls)
+            await _seed_voice(app, voice_id="voice_tv05_noref", consented=False, with_reference=False)
+            noref_clone = await client.post(
+                "/api/voices/voice_tv05_noref/song-generations",
                 headers=auth,
                 json={
                     "lyrics": "[verse]\n台北的夜晚微風吹過",
@@ -640,8 +676,8 @@ async def test_tv05_phase3b_song_base_only_mode_and_validation_gates(
                     "mode": "voice_cloned",
                 },
             )
-            assert unconsented_clone.status_code == 409
-            assert unconsented_clone.json()["error_code"] == ErrorCode.CONSENT_MISSING.value
+            assert noref_clone.status_code == 409
+            assert noref_clone.json()["error_code"] == ErrorCode.VOICE_REFERENCE_MISSING.value
 
             unconfigured_xl = await client.post(
                 "/api/voices/voice_tv05/song-generations",

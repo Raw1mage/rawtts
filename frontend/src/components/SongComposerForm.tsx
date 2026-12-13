@@ -14,7 +14,6 @@ import type {
 interface SongComposerFormProps {
   tenantId: string;
   voiceId: string;
-  hasConsent: boolean;
   samples: VoiceSampleRecord[];
   onCreated: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -23,7 +22,6 @@ interface SongComposerFormProps {
 export function SongComposerForm({
   tenantId,
   voiceId,
-  hasConsent,
   samples,
   onCreated,
   onNotify,
@@ -50,11 +48,10 @@ export function SongComposerForm({
   const trimmedStyle = stylePrompt.trim();
   const lyricsValid = trimmedLyrics.length >= 4 && trimmedLyrics.length <= 4000;
   const styleValid = trimmedStyle.length >= 3 && trimmedStyle.length <= 500;
-  const consentBlocked = mode === "voice_cloned" && !hasConsent;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!voiceId || !lyricsValid || !styleValid || consentBlocked) return;
+    if (!voiceId || !lyricsValid || !styleValid) return;
     setSubmitting(true);
     try {
       const parsedSeed = seedText.trim()
@@ -101,11 +98,6 @@ export function SongComposerForm({
       onSubmit={(e) => void handleSubmit(e)}
       style={{ display: "flex", flexDirection: "column", gap: 10 }}
     >
-      {consentBlocked && (
-        <div style={{ fontSize: 12, color: "var(--err)" }}>
-          專屬聲線換聲（voice_cloned）需先完成說話人授權錄音；或可先切換為「僅原曲快速試聽（base_only）」。
-        </div>
-      )}
 
       <label className="field">
         <div
@@ -297,7 +289,7 @@ export function SongComposerForm({
         <button
           type="submit"
           className="action-btn action-btn-primary"
-          disabled={submitting || !lyricsValid || !styleValid || consentBlocked}
+          disabled={submitting || !lyricsValid || !styleValid}
         >
           {submitting ? "送出中..." : "生成原創歌曲"}
         </button>

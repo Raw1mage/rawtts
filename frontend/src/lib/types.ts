@@ -126,6 +126,7 @@ export interface InviteUploadResponse {
   voice: VoiceProfile;
   metrics: AudioMetrics;
   preview_url: string;
+  transcript_auto_generated?: boolean;
 }
 
 export interface PublishVoiceResponse {

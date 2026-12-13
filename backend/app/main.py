@@ -18,7 +18,7 @@ from app.api.rest import (
     create_rest_router,
     verify_bearer_token,
 )
-from app.corpus.asr import AsrRouter
+from app.corpus.asr import AsrProvider, AsrRouter
 from app.corpus.exporter import CorpusSnapshotExporter
 from app.corpus.importer import LongAudioImporter
 from app.corpus.pipeline import CorpusPrepFacade
@@ -47,6 +47,7 @@ from app.training.monitor import TrainingJobMonitor
 from app.training.providers.router import TrainingRouter
 from app.training.router import create_training_router
 from app.training.service import TrainingFacade
+from app.voices.auto_asr import resolve_default_voice_asr_provider
 from app.voices.ingest import AudioIngestService
 from app.voices.publisher import VoicePublisher
 from app.voices.router import create_voice_router
@@ -67,6 +68,7 @@ def create_app(
     cors_origins: list[str] | None = None,
     default_tenant: str = "default",
     asr_router: AsrRouter | None = None,
+    voice_asr_provider: AsrProvider | None = None,
     speech_slicer: SpeechSlicer | None = None,
     max_import_bytes: int | None = None,
     min_import_duration_sec: float | None = None,
@@ -102,8 +104,22 @@ def create_app(
     event_bus = EventBus()
     metrics = MetricsRegistry()
 
+    resolved_asr = asr_router if asr_router is not None else AsrRouter()
+    resolved_voice_asr = (
+        voice_asr_provider
+        if voice_asr_provider is not None
+        else resolve_default_voice_asr_provider(
+            default_provider=resolved_provider,
+            asr_router=resolved_asr,
+        )
+    )
     voice_service = VoiceService(bundle.voice_repo)
-    ingest_service = AudioIngestService(bundle.voice_repo, bundle.blob_store, voice_service)
+    ingest_service = AudioIngestService(
+        bundle.voice_repo,
+        bundle.blob_store,
+        voice_service,
+        auto_asr_provider=resolved_voice_asr,
+    )
     publisher = VoicePublisher(bundle.voice_repo, bundle.blob_store, voice_service)
     resolved_inference_router = (
         inference_router
@@ -154,7 +170,6 @@ def create_app(
     )
     corpus_slicer = VadSpeechSlicer(backend=speech_slicer)
     corpus_scorer = CorpusClipScorer()
-    resolved_asr = asr_router if asr_router is not None else AsrRouter()
     corpus_pipeline = CorpusPrepFacade(
         voice_repo=bundle.voice_repo,
         job_repo=bundle.job_repo,

@@ -67,13 +67,6 @@ export function TrainingPanel({
   onNotify,
 }: TrainingPanelProps) {
   const activeVoiceId = selectedVoiceId ?? voices[0]?.voice_id ?? "";
-  const activeVoice = useMemo(
-    () => voices.find((v) => v.voice_id === activeVoiceId) ?? null,
-    [voices, activeVoiceId],
-  );
-  const hasConsent = Boolean(
-    activeVoice?.consent_verified_at && activeVoice?.consent_audio_key,
-  );
 
   const [snapshots, setSnapshots] = useState<CorpusSnapshot[]>([]);
   const [snapshotsError, setSnapshotsError] = useState<string | null>(null);
@@ -284,7 +277,7 @@ export function TrainingPanel({
       <div className="corpus-workbench">
         <div className="corpus-section">
           <div className="cell-subline">
-            尚無聲線資料，請先切換至「聲線列表」建立聲線並完成語音授權與語料凍結。
+            尚無聲線資料，請先切換至「聲線列表」建立聲線並完成語料凍結。
           </div>
         </div>
       </div>
@@ -316,16 +309,7 @@ export function TrainingPanel({
               ))}
             </select>
           </div>
-          <span className={hasConsent ? "badge badge-published" : "badge badge-err"}>
-            {hasConsent ? "語音授權已驗證" : "缺少語音授權（無法訓練）"}
-          </span>
         </div>
-
-        {!hasConsent && (
-          <div style={{ fontSize: 12, color: "var(--err)" }}>
-            此聲線尚未完成說話人授權錄音（consent_verified_at 為空），後端將拒絕訓練（409 CONSENT_MISSING）。
-          </div>
-        )}
 
         {snapshotsError ? (
           <div style={{ fontSize: 12, color: "var(--err)" }}>{snapshotsError}</div>
@@ -454,7 +438,6 @@ export function TrainingPanel({
               className="action-btn action-btn-primary"
               disabled={
                 submitting ||
-                !hasConsent ||
                 !selectedSnapshotId ||
                 Boolean(activeJob) ||
                 (provider === "http-worker" && !allowEvictPinned)

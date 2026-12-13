@@ -14,10 +14,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.corpus.asr import AsrProvider, MockAsrProvider, TranscriptResult
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
-from app.models import InviteStatus, LanguageTag, VoiceStatus, utc_now
+from app.models import InviteStatus, LanguageTag, ProviderName, VoiceStatus, utc_now
 from app.storage import StorageConfig, create_storage_bundle
 from app.voices import AudioIngestService, VoicePublisher, VoiceService, create_voice_router
+from app.voices.auto_asr import resolve_default_voice_asr_provider
 
 
 def _synth_pcm16_wav(
@@ -52,7 +54,12 @@ def _synth_pcm16_wav(
     return buf.getvalue()
 
 
-def _build_test_app(tmp_path: Path) -> tuple[FastAPI, VoiceService, AudioIngestService, VoicePublisher]:
+def _build_test_app(
+    tmp_path: Path,
+    *,
+    auto_asr_provider: AsrProvider | None = None,
+    auto_asr_timeout_sec: float | None = None,
+) -> tuple[FastAPI, VoiceService, AudioIngestService, VoicePublisher]:
     cfg = StorageConfig.from_env(
         {
             "RAWTTS_DATA_DIR": str(tmp_path),
@@ -61,7 +68,13 @@ def _build_test_app(tmp_path: Path) -> tuple[FastAPI, VoiceService, AudioIngestS
     )
     bundle = create_storage_bundle(cfg)
     voice_svc = VoiceService(bundle.voice_repo)
-    ingest_svc = AudioIngestService(bundle.voice_repo, bundle.blob_store, voice_svc)
+    ingest_svc = AudioIngestService(
+        bundle.voice_repo,
+        bundle.blob_store,
+        voice_svc,
+        auto_asr_provider=auto_asr_provider,
+        auto_asr_timeout_sec=auto_asr_timeout_sec,
+    )
     publisher = VoicePublisher(bundle.voice_repo, bundle.blob_store, voice_svc)
 
     app = FastAPI()
@@ -99,13 +112,13 @@ def test_voice_crud_dict_and_invite_hashing_e2e(tmp_path: Path) -> None:
     assert dict_resp.status_code == 200
     assert dict_resp.json()["pronunciation_dict"] == {"PR": "P-R", "API": "A-P-I"}
 
-    # Publish before consent must fail with CONSENT_MISSING (409)
+    # Publish before recording reference audio must fail with VOICE_REFERENCE_MISSING (409)
     early_pub = client.post(
         f"/api/voices/{voice_id}/publish",
         headers={"X-Tenant-Id": "tenant_tw"},
     )
     assert early_pub.status_code == 409
-    assert early_pub.json()["error_code"] == ErrorCode.CONSENT_MISSING.value
+    assert early_pub.json()["error_code"] == ErrorCode.VOICE_REFERENCE_MISSING.value
 
     # Mint recording invite
     inv_resp = client.post(
@@ -427,10 +440,10 @@ def test_publish_studio_preview_ready_voice_without_separate_consent_audio(tmp_p
     assert created.status_code == 201
     voice_id = created.json()["voice_id"]
 
-    # Draft voice without ref_audio_key still fails with CONSENT_MISSING
+    # Draft voice without ref_audio_key still fails with VOICE_REFERENCE_MISSING
     early = client.post(f"/api/voices/{voice_id}/publish", headers={"X-Tenant-Id": "t1"})
     assert early.status_code == 409
-    assert early.json()["error_code"] == ErrorCode.CONSENT_MISSING.value
+    assert early.json()["error_code"] == ErrorCode.VOICE_REFERENCE_MISSING.value
 
     ref_wav = _synth_pcm16_wav(6.0, speech_amp=0.35, noise_amp=0.001)
     up = client.post(
@@ -442,6 +455,7 @@ def test_publish_studio_preview_ready_voice_without_separate_consent_audio(tmp_p
     assert up.status_code == 200
     assert up.json()["voice"]["consent_audio_key"] is None
     assert up.json()["voice"]["status"] == "PREVIEW_READY"
+    assert up.json()["transcript_auto_generated"] is False
 
     pub = client.post(f"/api/voices/{voice_id}/publish", headers={"X-Tenant-Id": "t1"})
     assert pub.status_code == 200, pub.text
@@ -449,3 +463,179 @@ def test_publish_studio_preview_ready_voice_without_separate_consent_audio(tmp_p
     assert pub_data["release_version"] == 1
     assert pub_data["voice"]["status"] == "PUBLISHED"
     assert pub_data["voice"]["consent_verified_at"] is not None
+
+
+def test_direct_upload_empty_transcript_auto_asr_backfill_and_error_resilience(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
+    mock_asr = MockAsrProvider(
+        handler=lambda _wav_path, _n: TranscriptResult(
+            transcript="  你好，這是無稿直錄自動辨識出的繁體中文逐字稿。  ",
+            confidence=0.96,
+            language="zh-TW",
+            provider="mock",
+        )
+    )
+    app, _, _, _ = _build_test_app(tmp_path / "ok_asr", auto_asr_provider=mock_asr)
+    client = TestClient(app)
+
+    created = client.post(
+        "/api/voices",
+        headers={"X-Tenant-Id": "t1"},
+        json={"display_name": "Freeform Mic Voice", "language_tags": ["zh-TW"]},
+    )
+    assert created.status_code == 201
+    voice_id = created.json()["voice_id"]
+
+    ref_wav = _synth_pcm16_wav(5.0, speech_amp=0.3, noise_amp=0.001)
+    # Empty ref_transcript triggers best-effort auto-ASR backfill
+    up = client.post(
+        f"/api/voices/{voice_id}/upload",
+        headers={"X-Tenant-Id": "t1"},
+        data={"ref_transcript": ""},
+        files={"reference_audio": ("mic.wav", ref_wav, "audio/wav")},
+    )
+    assert up.status_code == 200, up.text
+    body = up.json()
+    assert body["transcript_auto_generated"] is True
+    assert body["voice"]["ref_transcript"] == "你好，這是無稿直錄自動辨識出的繁體中文逐字稿。"
+    assert body["voice"]["consent_verified_at"] is not None
+    # Scratch directory must have zero leftover WAV files
+    scratch_dir = tmp_path / "xdg_cache" / "scratch" / "rawtts-voice-asr"
+    assert list(scratch_dir.glob("*.wav")) == []
+
+    # When ASR raises an error, upload MUST still succeed cleanly with empty transcript
+    class FailingAsr:
+        name = "failing-asr"
+
+        async def transcribe_clip(self, wav_path: Path, **_kwargs: object) -> TranscriptResult:
+            raise RuntimeError("simulated faster-whisper load failure")
+
+    fail_app, _, _, _ = _build_test_app(tmp_path / "fail_asr", auto_asr_provider=FailingAsr())
+    fail_client = TestClient(fail_app)
+    c2 = fail_client.post(
+        "/api/voices",
+        headers={"X-Tenant-Id": "t1"},
+        json={"display_name": "Resilient Mic Voice", "language_tags": ["zh-TW"]},
+    )
+    v2 = c2.json()["voice_id"]
+    up2 = fail_client.post(
+        f"/api/voices/{v2}/upload",
+        headers={"X-Tenant-Id": "t1"},
+        files={"reference_audio": ("mic.wav", ref_wav, "audio/wav")},
+    )
+    assert up2.status_code == 200, up2.text
+    body2 = up2.json()
+    assert body2["transcript_auto_generated"] is False
+    assert body2["voice"]["ref_transcript"] == ""
+    assert body2["voice"]["status"] == "PREVIEW_READY"
+    assert body2["voice"]["consent_verified_at"] is not None
+
+
+def test_invite_upload_without_consent_and_empty_transcript_auto_asr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg_cache"))
+    mock_asr = MockAsrProvider(
+        handler=lambda _wav_path, _n: TranscriptResult(
+            transcript="這是邀請連結錄音自動轉寫文字。",
+            confidence=0.95,
+            language="zh-TW",
+            provider="mock",
+        )
+    )
+    app, _, _, _ = _build_test_app(tmp_path, auto_asr_provider=mock_asr)
+    client = TestClient(app)
+
+    created = client.post(
+        "/api/voices",
+        headers={"X-Tenant-Id": "t1"},
+        json={"display_name": "Invite No Consent Voice", "language_tags": ["zh-TW"]},
+    )
+    voice_id = created.json()["voice_id"]
+
+    inv = client.post(
+        f"/api/voices/{voice_id}/invites",
+        headers={"X-Tenant-Id": "t1"},
+        json={"ttl_hours": 12},
+    )
+    assert inv.status_code == 201
+    token = inv.json()["invite_token"]
+
+    ref_wav = _synth_pcm16_wav(6.0, speech_amp=0.3, noise_amp=0.001)
+    # Submit invite WITHOUT consent_audio, WITHOUT consent_code, and WITH empty ref_transcript
+    up = client.post(
+        f"/api/invites/{token}/upload",
+        data={"ref_transcript": ""},
+        files={"reference_audio": ("ref.wav", ref_wav, "audio/wav")},
+    )
+    assert up.status_code == 200, up.text
+    body = up.json()
+    assert body["transcript_auto_generated"] is True
+    assert body["voice"]["ref_transcript"] == "這是邀請連結錄音自動轉寫文字。"
+    assert body["voice"]["consent_audio_key"] is None
+    assert body["voice"]["consent_verified_at"] is not None
+    assert body["voice"]["status"] == "PREVIEW_READY"
+
+    # Single-use invite token still expires after consumption
+    reuse = client.post(
+        f"/api/invites/{token}/upload",
+        files={"reference_audio": ("ref.wav", ref_wav, "audio/wav")},
+    )
+    assert reuse.status_code == 410
+    assert reuse.json()["error_code"] == ErrorCode.INVITE_EXPIRED.value
+
+
+@pytest.mark.asyncio
+async def test_publish_legacy_voice_with_null_consent_and_prompt_sample_stamps_consent(
+    tmp_path: Path,
+) -> None:
+    app, voice_svc, ingest_svc, publisher = _build_test_app(tmp_path)
+    voice = await voice_svc.create_voice("t1", "Legacy Voice", [LanguageTag.ZH_TW])
+    ref_wav = _synth_pcm16_wav(5.0, speech_amp=0.3, noise_amp=0.001)
+
+    # Seed legacy PREVIEW_READY voice with consent_audio_key=None and consent_verified_at=None
+    res = await ingest_svc.ingest_direct_sample(
+        voice.voice_id, reference_wav=ref_wav, ref_transcript="舊版語音"
+    )
+    legacy = res.voice
+    legacy.consent_audio_key = None
+    legacy.consent_verified_at = None
+    await voice_svc._repo.update_voice(legacy)
+
+    pub = await publisher.publish_voice(voice.voice_id, "t1")
+    assert pub.release_version == 1
+    assert pub.voice.status == VoiceStatus.PUBLISHED
+    assert pub.voice.consent_verified_at is not None
+
+    # Prompt bank sample upload also auto-stamps consent_verified_at when initially None
+    v2 = await voice_svc.create_voice("t1", "Prompt Bank Only", [LanguageTag.ZH_TW])
+    assert v2.consent_verified_at is None
+    ps = await ingest_svc.ingest_prompt_sample(
+        v2.voice_id,
+        "t1",
+        reference_wav=ref_wav,
+        prompt_id="p01_neutral",
+        transcript="大家好，這是標準語庫測試句子。",
+    )
+    assert ps.voice.consent_verified_at is not None
+
+
+def test_resolve_default_voice_asr_provider_offline_guards(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Under pytest or mock default provider, default auto-ASR stays disabled (never downloads models)
+    monkeypatch.delenv("RAWTTS_VOICE_AUTO_ASR", raising=False)
+    monkeypatch.delenv("RAWTTS_ASR_PROVIDER", raising=False)
+    assert resolve_default_voice_asr_provider(default_provider=ProviderName.MOCK) is None
+    assert resolve_default_voice_asr_provider(default_provider=ProviderName.HTTP_WORKER) is None
+
+    # Explicit disable flag always wins
+    monkeypatch.setenv("RAWTTS_VOICE_AUTO_ASR", "false")
+    assert resolve_default_voice_asr_provider(default_provider=ProviderName.HTTP_WORKER) is None
+
+    # In production-like env (no PYTEST_CURRENT_TEST, http-worker), resolves faster-whisper lazily
+    monkeypatch.delenv("RAWTTS_VOICE_AUTO_ASR", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    provider = resolve_default_voice_asr_provider(default_provider=ProviderName.HTTP_WORKER)
+    assert provider is not None
+    assert provider.name == "faster-whisper"

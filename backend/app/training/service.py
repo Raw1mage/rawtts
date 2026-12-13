@@ -93,21 +93,13 @@ class TrainingFacade:
         hyperparams: TrainingHyperparams | None = None,
         auto_activate: bool = True,
     ) -> tuple[SynthesisJob, TrainingJobTelemetry]:
-        """Validate consent, active-job lock, and snapshot; dispatch and launch background monitor."""
+        """Validate voice existence, active-job lock, and snapshot; dispatch and launch background monitor."""
         async with self._submit_lock:
             voice = await self._voices.get_voice(voice_id, tenant_id=tenant_id)
             if voice is None:
                 raise RawTTSError(
                     ErrorCode.VOICE_NOT_FOUND,
                     f"Voice not found: {voice_id}",
-                    outcome=OutcomeClass.NOT_RUN,
-                )
-
-            if voice.consent_verified_at is None:
-                raise RawTTSError(
-                    ErrorCode.CONSENT_MISSING,
-                    f"Voice {voice_id} lacks verified spoken consent; training blocked",
-                    http_status=409,
                     outcome=OutcomeClass.NOT_RUN,
                 )
 

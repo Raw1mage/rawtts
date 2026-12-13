@@ -6,17 +6,17 @@ Define the normative behavioral, security, audio-processing, API, SSE, and MCP c
 
 ## Requirements
 
-### Requirement: Spoken-Consent Hard Gate & Voice Resolution (`A11`)
+### Requirement: Voice Reference Resolution & Preflight Validation (`A11`)
 
 Before any custom-voice singing job (`JobKind.SINGING_COVER` or `JobKind.SONG_GENERATE` with `mode="voice_cloned"`) is persisted or dispatched to a GPU satellite, RawTTS MUST verify:
-1. The target `voice_id` exists in `tenant_id` and holds verified spoken consent (fail fast with HTTP `409 CONSENT_MISSING`, `outcome="not-run"`, zero GPU calls, zero DB job rows).
-2. The target voice has at least one usable reference audio sample (`10–30s` clean speech or dry singing WAV; fail fast with HTTP `409 VOICE_REFERENCE_MISSING`).
+1. The target `voice_id` exists in `tenant_id` (fail fast with HTTP `404 VOICE_NOT_FOUND`, `outcome="not-run"`, zero GPU calls, zero DB job rows). Spoken consent is optional (`consent_verified_at=None` does NOT block singing).
+2. The target voice has at least one usable reference audio sample (`10–30s` clean speech or dry singing WAV; fail fast with HTTP `409 VOICE_REFERENCE_MISSING`, `outcome="not-run"`, zero GPU calls, zero DB job rows).
 3. If `checkpoint_id` is supplied, it matches `^ckpt_[a-z0-9]{8,32}$` and belongs to `(tenant_id, voice_id)`. In Phase 3A/3B, requesting an unimplemented Phase 3C engine (`rvc-v2`) MUST fail loudly with HTTP `501 SINGING_ENGINE_NOT_IMPLEMENTED`.
 
-#### Scenario: Unconsented voice blocked before GPU dispatch
-- **Given** a `DRAFT` voice without verified spoken consent
+#### Scenario: Missing voice reference blocked before GPU dispatch; legacy unconsented voice with reference succeeds
+- **Given** a voice lacking any usable reference audio sample (or a legacy voice with `consent_verified_at=None` and a valid reference audio sample)
 - **When** a caller submits `POST /api/voices/{voice_id}/singing-covers`
-- **Then** RawTTS responds HTTP `409` with `error_code="CONSENT_MISSING"` and `outcome="not-run"`, creates zero `singing_jobs` rows, and invokes zero satellite endpoints.
+- **Then** the missing-reference voice fails fast HTTP `409` with `error_code="VOICE_REFERENCE_MISSING"` and `outcome="not-run"` (zero `singing_jobs` rows, zero satellite calls), while the voice with valid reference audio proceeds without consent lockout even when `consent_verified_at=None`.
 
 ### Requirement: Phase 3A Song Ingestion, Stem Separation & Key Alignment (`A11`, `A12`, `A13`)
 
@@ -68,7 +68,7 @@ RawTTS MUST accept original song synthesis requests (`POST /api/voices/{voice_id
 
 ## Acceptance Checks
 
-1. **Deterministic Backend Suite (`TV-01`–`TV-08`)**: `backend/.venv/bin/pytest backend/tests/test_singing_workflow.py -v` passes 100% covering happy-path Phase 3A cover, spoken-consent hard gate (`409 CONSENT_MISSING`), pure-instrumental `empty` (`SINGING_NO_VOCALS_DETECTED`), negative MIME/size/key gates, Phase 3B `base_only` and `voice_cloned` two-stage execution, non-fallback VRAM busy/timeout `indeterminate`, zero-Base64 MCP tools, and Phase 3C `501` guard.
+1. **Deterministic Backend Suite (`TV-01`–`TV-08`)**: `backend/.venv/bin/pytest backend/tests/test_singing_workflow.py -v` passes 100% covering happy-path Phase 3A cover, no consent lockout + reference-missing hard gate (`409 VOICE_REFERENCE_MISSING`), pure-instrumental `empty` (`SINGING_NO_VOCALS_DETECTED`), negative MIME/size/key gates, Phase 3B `base_only` and `voice_cloned` two-stage execution, non-fallback VRAM busy/timeout `indeterminate`, zero-Base64 MCP tools, and Phase 3C `501` guard.
 2. **Release Gate & Regression Check**: `python3 scripts/verify_release.py` returns `ok: true` with zero regressions across Phase 1, Phase 2A, and Phase 2B tests plus Next.js standalone build verification.
 3. **RTX 3090 Governance & Hardware Smoke Gates (`Gate S1` & `Gate S2`)**: Live hardware verification on `rawbase` confirms the three mandatory `llmserver` governance upgrades (`pin_on_start = true`, non-active sidecar `inflight` returning `409 WORKLOAD_INFLIGHT`, and per-driver `idle_unload_secs`) and verifies split sidecars `:7736` (`bs_roformer`), `:7737` (`soulx_singer`), and `:7738` (`ace_step`) complete within the `10,340 MiB` unpinned VRAM window while keeping `llamacpp_qwen3vl_8b` (`:7734`) and `cosyvoice2` (`:7733`) continuously pinned and online (`ready: true`).
 4. **Mobile & Stealth UXBR Check**: Real-phone CDP / `390x844` layout verification confirms `headerH <= 64px` and stealth `data-visibility="paired-only"` UXBR intact with `NEXT_PUBLIC_UXBR_ENABLED=false` kill-switch.

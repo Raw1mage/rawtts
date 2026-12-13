@@ -166,7 +166,7 @@ def create_voice_router(
     async def upload_voice_sample(
         voice_id: str,
         reference_audio: Annotated[UploadFile, File(...)],
-        ref_transcript: Annotated[str, Form(...)],
+        ref_transcript: Annotated[str, Form()] = "",
         consent_audio: Annotated[UploadFile | None, File()] = None,
     ) -> JSONResponse:
         try:
@@ -185,6 +185,7 @@ def create_voice_router(
                     "voice": result.voice.model_dump(mode="json"),
                     "metrics": result.metrics.model_dump(mode="json"),
                     "preview_url": result.preview_url,
+                    "transcript_auto_generated": result.transcript_auto_generated,
                 },
             )
         except RawTTSError as exc:
@@ -448,13 +449,13 @@ def create_voice_router(
     async def upload_invite_audio(
         token: str,
         reference_audio: Annotated[UploadFile, File(...)],
-        consent_audio: Annotated[UploadFile, File(...)],
-        ref_transcript: Annotated[str, Form(...)],
+        consent_audio: Annotated[UploadFile | None, File()] = None,
+        ref_transcript: Annotated[str, Form()] = "",
         consent_code: Annotated[str | None, Form()] = None,
     ) -> JSONResponse:
         try:
             ref_bytes = await reference_audio.read()
-            consent_bytes = await consent_audio.read()
+            consent_bytes = await consent_audio.read() if consent_audio is not None else None
             result = await ingest_service.ingest_clip(
                 token,
                 reference_wav=ref_bytes,
@@ -469,6 +470,7 @@ def create_voice_router(
                     "voice": result.voice.model_dump(mode="json"),
                     "metrics": result.metrics.model_dump(mode="json"),
                     "preview_url": result.preview_url,
+                    "transcript_auto_generated": result.transcript_auto_generated,
                 },
             )
         except RawTTSError as exc:

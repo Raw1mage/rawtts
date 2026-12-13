@@ -32,7 +32,15 @@ The 8-Prompt Voice Recording & Multi-Style Reference Bank extends RawTTS's A1 (V
 - **Rationale**: Keeps `VoiceProfile` immutable in memory during synthesis while routing the selected sample's exact transcript and WAV bytes to `InferenceRouter`.
 - **DD-4**: DD-4: Expose recorded voice_samples metadata in MCP tts_list_voices and thread optional sample_id through MCP tts_synthesize and tts_synthesize_deck so external MCP clients can discover and select style prompts.
 
+### DD-5: Free-Form Direct Recording Auto-ASR Backfill & Site-Wide Optional Spoken Consent (2026-12-13)
+- **Choice**:
+  1. Allow empty `ref_transcript` on direct recording/upload (`POST /api/voices/{voice_id}/upload`) and invite uploads (`POST /api/invites/{token}/upload`); when `ref_transcript.strip() == ""`, run best-effort backend `faster-whisper` auto-ASR (`backend/app/voices/auto_asr.py`, bounded timeout via `asyncio.to_thread`, zero `/tmp` scratch under `$XDG_CACHE_HOME/scratch/rawtts-voice-asr/`, non-blocking on error/timeout/mock) to backfill `voice.ref_transcript`, and return `transcript_auto_generated: bool` additively in the upload response.
+  2. Retire mandatory spoken-consent hard gates (`consent_wav` / `409 CONSENT_MISSING`) site-wide across Studio direct upload, Invite upload, Prompt Bank samples, Publish, LoRA Training, AI Singing Cover, and `voice_cloned` Song Generation. Keep `consent_audio` optional for backward compatibility, auto-stamp `voice.consent_verified_at` on ingest/publish as an audit timestamp, and retain `ErrorCode.CONSENT_MISSING` in `backend/app/errors.py` for backward compatibility.
+- **Rationale**: Eliminates teleprompter/consent friction for free-form mic recording ("無稿直錄") and voice onboarding while keeping transcripts automatically populated when `faster-whisper` is available without ever blocking recording uploads.
+
 ## Code Anchors
+
+- `backend/app/voices/auto_asr.py` (`auto_transcribe_wav_bytes`, `resolve_default_voice_asr_provider`)
 
 - `backend/app/voices/prompt_sets.py` (`PROMPT_SET_VERSION`, `PROMPT_SET_V1`, `get_prompt_by_id`)
 - `backend/app/models.py` (`VoiceSample`)

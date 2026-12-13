@@ -54,6 +54,7 @@ export function SingleFileUploadTab({
   onClose,
 }: SingleFileUploadTabProps) {
   const [singleMode, setSingleMode] = useState<"record" | "upload">("record");
+  const [recordStyle, setRecordStyle] = useState<"free" | "script">("free");
   const [singleTranscript, setSingleTranscript] = useState(
     voice.ref_transcript?.trim() || "",
   );
@@ -64,25 +65,29 @@ export function SingleFileUploadTab({
       onSetError("請先錄音或選擇一個有效的 .wav 音檔。");
       return;
     }
-    if (singleMode === "record" && !singleTranscript.trim()) {
-      onSetError("請填入對應的朗讀文稿（逐字稿），或點擊「帶入範本朗讀稿」。");
-      return;
-    }
 
     onSetSubmitting(true);
     onSetError(null);
     try {
+      const submittedTranscript = singleTranscript.trim();
       const res = await uploadVoiceSample(
         voice.voice_id,
         {
           referenceAudio: audioBlob,
-          refTranscript: singleTranscript.trim(),
+          refTranscript: submittedTranscript,
         },
         tenantId,
       );
-      onNotify(
-        `已完成音質檢核（${res.metrics.duration_sec.toFixed(1)}s, SNR ${res.metrics.snr_db.toFixed(1)} dB, ${res.metrics.lufs.toFixed(1)} LUFS）`,
-      );
+      const autoText = res.voice.ref_transcript?.trim();
+      if ((res.transcript_auto_generated || !submittedTranscript) && autoText) {
+        onNotify(
+          `已完成音質檢核（${res.metrics.duration_sec.toFixed(1)}s, SNR ${res.metrics.snr_db.toFixed(1)} dB），系統已自動轉寫逐字稿：「${autoText}」`,
+        );
+      } else {
+        onNotify(
+          `已完成音質檢核（${res.metrics.duration_sec.toFixed(1)}s, SNR ${res.metrics.snr_db.toFixed(1)} dB, ${res.metrics.lufs.toFixed(1)} LUFS）`,
+        );
+      }
       onUploaded(res.voice);
       onClose();
     } catch (err) {
@@ -99,57 +104,6 @@ export function SingleFileUploadTab({
       style={{ display: "flex", flexDirection: "column", gap: 12 }}
       onSubmit={(e) => void handleSingleSubmit(e)}
     >
-      <div className="field">
-        <span className="field-label">
-          參考音建議 10–15 秒乾淨人聲，且逐字稿須與實際說話內容完全一致（不一致會大幅降低唸稿正確率）。
-        </span>
-        <div
-          style={{
-            border: "1px solid var(--border)",
-            background: "var(--bg)",
-            padding: "12px 14px",
-            lineHeight: 1.65,
-            fontSize: 15,
-          }}
-        >
-          {DEFAULT_TRAINING_SCRIPT_LINES.map((line, i) => (
-            <div key={i} style={{ marginBottom: i < 2 ? 6 : 0 }}>
-              {i + 1}. {line}
-            </div>
-          ))}
-        </div>
-        <div className="field">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              flexWrap: "wrap",
-            }}
-          >
-            <span className="field-label">
-              實際唸出的逐字稿（若不確定請留空）
-            </span>
-            <button
-              type="button"
-              className="action-btn"
-              style={{ height: 28, fontSize: 12, padding: "0 8px" }}
-              onClick={() => setSingleTranscript(DEFAULT_TRAINING_SCRIPT_TEXT)}
-            >
-              帶入範本朗讀稿
-            </button>
-          </div>
-          <textarea
-            className="textarea-ctrl textarea-script"
-            rows={6}
-            placeholder="請輸入與上傳音檔完全一致的逐字稿；若不確定請留空，切勿填寫不吻合的文字"
-            value={singleTranscript}
-            onChange={(e) => setSingleTranscript(e.target.value)}
-          />
-        </div>
-      </div>
-
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button
           type="button"
@@ -167,6 +121,97 @@ export function SingleFileUploadTab({
         >
           上傳現有 .wav 音檔
         </button>
+      </div>
+
+      {singleMode === "record" && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="corpus-filter-tabs" role="tablist" aria-label="錄音方式">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={recordStyle === "free"}
+              className={`corpus-filter-tab ${recordStyle === "free" ? "is-active" : ""}`}
+              disabled={recording}
+              onClick={() => setRecordStyle("free")}
+            >
+              無稿直錄
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={recordStyle === "script"}
+              className={`corpus-filter-tab ${recordStyle === "script" ? "is-active" : ""}`}
+              disabled={recording}
+              onClick={() => setRecordStyle("script")}
+            >
+              照稿朗讀
+            </button>
+          </div>
+          <span className="cell-subline">
+            {recordStyle === "free"
+              ? "自由說話 10–30 秒即可，不需照稿；送出後系統會自動轉寫逐字稿，也可選擇手動補填。"
+              : "可依範本朗讀並微調逐字稿，留空送出亦可自動轉寫。"}
+          </span>
+        </div>
+      )}
+
+      <div className="field">
+        {singleMode === "record" && recordStyle === "script" && (
+          <>
+            <span className="field-label">
+              參考音建議 10–15 秒乾淨人聲，且逐字稿須與實際說話內容一致。
+            </span>
+            <div
+              style={{
+                border: "1px solid var(--border)",
+                background: "var(--bg)",
+                padding: "12px 14px",
+                lineHeight: 1.65,
+                fontSize: 15,
+              }}
+            >
+              {DEFAULT_TRAINING_SCRIPT_LINES.map((line, i) => (
+                <div key={i} style={{ marginBottom: i < 2 ? 6 : 0 }}>
+                  {i + 1}. {line}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="field">
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              flexWrap: "wrap",
+            }}
+          >
+            <span className="field-label">
+              {singleMode === "record" && recordStyle === "free"
+                ? "逐字稿（選填：留空送出將自動轉寫）"
+                : "實際唸出的逐字稿（選填：留空送出將自動轉寫）"}
+            </span>
+            {(singleMode === "upload" || recordStyle === "script") && (
+              <button
+                type="button"
+                className="action-btn"
+                style={{ height: 28, fontSize: 12, padding: "0 8px" }}
+                onClick={() => setSingleTranscript(DEFAULT_TRAINING_SCRIPT_TEXT)}
+              >
+                帶入範本朗讀稿
+              </button>
+            )}
+          </div>
+          <textarea
+            className="textarea-ctrl textarea-script"
+            rows={singleMode === "record" && recordStyle === "free" ? 3 : 6}
+            placeholder="選填：留空送出將自動轉寫（若手動填寫請與實際說話內容一致）"
+            value={singleTranscript}
+            onChange={(e) => setSingleTranscript(e.target.value)}
+          />
+        </div>
       </div>
 
       {singleMode === "record" ? (

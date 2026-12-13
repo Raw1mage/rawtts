@@ -1,4 +1,4 @@
-"""Immutable voice release publisher with spoken consent gate (A13)."""
+"""Immutable voice release publisher (A13)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class VoicePublisher:
         ref_transcript: str | None = None,
         default_speed: float | None = None,
     ) -> PublishResult:
-        """Verify spoken consent and freeze reference clip + dictionary into an immutable release."""
+        """Verify reference audio readiness and freeze clip + dictionary into an immutable release."""
         voice = await self._voices.get_voice(voice_id, tenant_id=tenant_id)
         if voice.status == VoiceStatus.ARCHIVED:
             raise RawTTSError(
@@ -54,24 +54,16 @@ class VoicePublisher:
 
         if not voice.ref_audio_key:
             raise RawTTSError(
-                ErrorCode.CONSENT_MISSING,
-                "Verified reference recording is required before publishing",
+                ErrorCode.VOICE_REFERENCE_MISSING,
+                "Reference audio recording is required before publishing",
             )
 
         ref_meta = await self._blobs.head_blob(voice.ref_audio_key)
         if ref_meta is None:
             raise RawTTSError(
-                ErrorCode.CONSENT_MISSING,
-                "Verified reference audio blob is missing from storage",
+                ErrorCode.VOICE_REFERENCE_MISSING,
+                "Reference audio blob is missing from storage",
             )
-
-        if voice.consent_audio_key is not None:
-            consent_meta = await self._blobs.head_blob(voice.consent_audio_key)
-            if consent_meta is None or voice.consent_verified_at is None:
-                raise RawTTSError(
-                    ErrorCode.CONSENT_MISSING,
-                    "Verified consent audio blob is missing from storage",
-                )
 
         self._voices.assert_transition(voice.status, VoiceStatus.PUBLISHED)
 

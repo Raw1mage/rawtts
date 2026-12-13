@@ -119,8 +119,8 @@ async def _seed_voice_and_snapshot(
 
 
 @pytest.mark.asyncio
-async def test_tv04_consent_gate_and_single_active_training_job_lock(tmp_path: Path) -> None:
-    """TV-04: Unconsented voice blocked (409 CONSENT_MISSING) and duplicate job blocked (409)."""
+async def test_tv04_optional_consent_and_single_active_training_job_lock(tmp_path: Path) -> None:
+    """TV-04: Legacy voice with consent_verified_at=None is allowed (202) and duplicate active job is blocked (409)."""
     cfg = StorageConfig(data_dir=tmp_path / "data", signing_secret="tv04-secret")
     hold_provider = MockTrainingProvider(hold_running=True)
     training_router = TrainingRouter(
@@ -150,14 +150,17 @@ async def test_tv04_consent_gate_and_single_active_training_job_lock(tmp_path: P
         assert empty_ckpts.json()["outcome"] == "empty"
         assert empty_ckpts.json()["active_checkpoint_id"] is None
 
-        # Unconsented voice blocked with 409 CONSENT_MISSING (outcome=not-run)
-        blocked = await client.post(
+        # Legacy voice with consent_verified_at=None is NOT blocked by spoken consent
+        legacy_ok = await client.post(
             "/api/voices/voice_noconsent/training-jobs",
             json={"snapshot_id": "snap_aaaaaaaa", "engine": "voxcpm2", "provider": "mock"},
         )
-        assert blocked.status_code == 409
-        assert blocked.json()["error_code"] == ErrorCode.CONSENT_MISSING.value
-        assert blocked.json()["outcome"] == OutcomeClass.NOT_RUN.value
+        assert legacy_ok.status_code == 202
+        legacy_job_id = legacy_ok.json()["job_id"]
+        legacy_cancel = await client.post(
+            f"/api/voices/voice_noconsent/training-jobs/{legacy_job_id}/cancel"
+        )
+        assert legacy_cancel.status_code == 200
 
         # First submit succeeds -> 202
         first = await client.post(

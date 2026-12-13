@@ -11,7 +11,6 @@ import type {
 interface SingingCoverFormProps {
   tenantId: string;
   voiceId: string;
-  hasConsent: boolean;
   samples: VoiceSampleRecord[];
   onCreated: () => Promise<void>;
   onNotify: (msg: string, isError?: boolean) => void;
@@ -22,7 +21,6 @@ const MAX_SONG_BYTES = 100 * 1024 * 1024;
 export function SingingCoverForm({
   tenantId,
   voiceId,
-  hasConsent,
   samples,
   onCreated,
   onNotify,
@@ -96,17 +94,10 @@ export function SingingCoverForm({
   };
 
   return (
-    <>
-      {!hasConsent && (
-        <div style={{ fontSize: 12, color: "var(--err)" }}>
-          此聲線尚未完成說話人授權錄音（consent_verified_at 為空），後端將拒絕翻唱合成。
-        </div>
-      )}
-
-      <form
-        onSubmit={(e) => void handleStartCover(e)}
-        style={{ display: "flex", flexDirection: "column", gap: 10 }}
-      >
+    <form
+      onSubmit={(e) => void handleStartCover(e)}
+      style={{ display: "flex", flexDirection: "column", gap: 10 }}
+    >
         <div className="corpus-upload-row">
           <input
             ref={fileInputRef}
@@ -214,12 +205,11 @@ export function SingingCoverForm({
           <button
             type="submit"
             className="action-btn action-btn-primary"
-            disabled={submitting || !songFile || !hasConsent || Boolean(fileError)}
+            disabled={submitting || !songFile || Boolean(fileError)}
           >
             {submitting ? "送出中..." : "開始 AI 翻唱"}
           </button>
         </div>
       </form>
-    </>
   );
 }

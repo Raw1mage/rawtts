@@ -6,9 +6,9 @@ Every functional module declares the complete 5-class outcome codomain (`ok`, `f
 
 | Module | Value | Class | Means | Emitted at |
 | ------ | ----- | ----- | ----- | ---------- |
-| `A1:singing_cover_ingest` | `ok` | ok | Song audio validated, spoken consent verified, BS-RoFormer split dry vocals + accompaniment, and key alignment staged 48kHz scratch WAVs | `backend/app/singing/cover_service.py:SingingCoverFacade.run_cover` |
+| `A1:singing_cover_ingest` | `ok` | ok | Song audio validated, voice reference resolved, BS-RoFormer split dry vocals + accompaniment, and key alignment staged 48kHz scratch WAVs | `backend/app/singing/cover_service.py:SingingCoverFacade.run_cover` |
 | `A1:singing_cover_ingest` | `failed` | failed | BS-RoFormer (`:7736` via `:8110 /singing/separate/jobs`) returned non-200, corrupt stem WAVs, or `409 WORKLOAD_INFLIGHT` / `503` VRAM lease rejection (`SINGING_GPU_BUSY`) | `backend/app/singing/providers/separator.py:SeparatorRouter.separate` |
-| `A1:singing_cover_ingest` | `not-run` | not-run | Blocked at preflight by `CONSENT_MISSING` (`409`), `VOICE_REFERENCE_MISSING` (`409`), bad MIME/size/duration, or invalid pitch shift before touching GPU | `backend/app/singing/validator.py:SingingRequestValidator.validate_cover` |
+| `A1:singing_cover_ingest` | `not-run` | not-run | Blocked at preflight by `VOICE_REFERENCE_MISSING` (`409`), bad MIME/size/duration, or invalid pitch shift before touching GPU | `backend/app/singing/validator.py:SingingRequestValidator.validate_cover` |
 | `A1:singing_cover_ingest` | `empty` | empty | BS-RoFormer completed cleanly, but dry vocal RMS fell below `-55 dBFS` (pure instrumental; `SINGING_NO_VOCALS_DETECTED`, SVC skipped) | `backend/app/singing/pitch_align.py:VocalPitchAligner.align` |
 | `A1:singing_cover_ingest` | `indeterminate` | indeterminate | Upstream BS-RoFormer HTTP request timed out after dispatch with unknown remote lease state; never auto-retried | `backend/app/singing/providers/separator.py:LlmserverSeparatorProvider.separate` |
 | `A2:singing_svc_remix` | `ok` | ok | SoulX-Singer-SVC converted vocal stem at 48kHz PCM and `ffmpeg` mastered `-14 LUFS` `mix.wav` + verified stems | `backend/app/singing/mixer.py:StemRemixMaster.master` |
@@ -18,7 +18,7 @@ Every functional module declares the complete 5-class outcome codomain (`ok`, `f
 | `A2:singing_svc_remix` | `indeterminate` | indeterminate | Upstream `SoulX-Singer-SVC` call timed out after dispatch (`SINGING_UPSTREAM_TIMEOUT`); remote GPU state unknown; caller reconciles before retry | `backend/app/singing/providers/soulx_client.py:LlmserverSoulXSvcProvider.convert` |
 | `A3:song_composer` | `ok` | ok | `ACE-Step-1.5` generated `base_song.wav` and settled directly (`base_only`) or bridged cleanly into `A1->A2` (`voice_cloned`) | `backend/app/singing/song_service.py:SongGenerationFacade.run_song` |
 | `A3:song_composer` | `failed` | failed | `ACE-Step-1.5` (`:7738` via `:8110 /acestep/*`) returned `409 WORKLOAD_INFLIGHT` / `503` VRAM busy (`SINGING_GPU_BUSY`), generation error (`SINGING_COMPOSE_FAILED`), or unreadable audio | `backend/app/singing/providers/composer.py:ComposerRouter.compose` |
-| `A3:song_composer` | `not-run` | not-run | Blocked at preflight by invalid lyrics/style/duration (`422 INVALID_LYRICS_PROMPT`), missing consent for `voice_cloned` (`409`), or unconfigured cloud provider (`501`) | `backend/app/singing/lyrics.py:LyricsPromptValidator.validate` |
+| `A3:song_composer` | `not-run` | not-run | Blocked at preflight by invalid lyrics/style/duration (`422 INVALID_LYRICS_PROMPT`), missing voice reference for `voice_cloned` (`409 VOICE_REFERENCE_MISSING`), or unconfigured cloud provider (`501`) | `backend/app/singing/lyrics.py:LyricsPromptValidator.validate` |
 | `A3:song_composer` | `empty` | empty | `voice_cloned` generated a pure-instrumental `base_song.wav` with zero vocal stem detected after separation (`SINGING_NO_VOCALS_DETECTED`; `base_song_url` still preserved) | `backend/app/singing/pipeline_bridge.py:SongVoiceSwapBridge.run_swap` |
 | `A3:song_composer` | `indeterminate` | indeterminate | `ACE-Step-1.5` or `dginfra-batch` song task timed out after dispatch with unknown remote completion state; never auto-retried | `backend/app/singing/providers/composer.py:LlmserverAceStepProvider.compose` |
 | `A4:singing_storage_mcp` | `ok` | ok | `SingingRepository` persisted job/artifacts with SHA-256 and REST/SSE/MCP returned signed `/blobs/{token}` URLs (zero Base64) | `backend/app/storage/singing_repo.py:SQLiteSingingRepository.record_artifacts` |
@@ -31,7 +31,7 @@ Every functional module declares the complete 5-class outcome codomain (`ok`, `f
 
 | Code | HTTP Status | Outcome | Condition | Recovery |
 | ---- | ----------- | ------- | --------- | -------- |
-| `CONSENT_MISSING` | `409` | `not-run` | Target voice lacks verified spoken consent required for `cover` or `voice_cloned` singing | Complete voice spoken-consent verification first |
+| `CONSENT_MISSING` | `409` | `not-run` | *(Retired 2026-12-13; enum retained for backward compatibility)* Previously enforced spoken-consent gate | No longer raised on singing endpoints |
 | `VOICE_REFERENCE_MISSING` | `409` | `not-run` | Target voice has 0 usable 10–30s reference audio samples | Record or upload at least one clean voice sample |
 | `SINGING_UNSUPPORTED_MEDIA` | `400` | `not-run` | Uploaded file MIME type or `ffprobe` container is outside allowlist (`wav`, `mp3`, `m4a`, `flac`, `ogg`) | Re-export audio in a supported format and re-upload |
 | `SINGING_FILE_TOO_LARGE` | `413` | `not-run` | Uploaded song exceeds `DEFAULT_MAX_SONG_BYTES` (`100 MiB`) | Trim or transcode source audio under 100 MiB |

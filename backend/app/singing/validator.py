@@ -1,4 +1,4 @@
-"""Song upload validation, spoken-consent hard gate, and voice prompt/checkpoint resolution (A11 leaf)."""
+"""Song upload validation and voice prompt/checkpoint resolution (A11 leaf)."""
 
 from __future__ import annotations
 
@@ -189,8 +189,6 @@ class SingingRequestValidator:
         voice = await self._voices.get_voice(voice_id, tenant_id=tenant_id)
         if voice is None:
             raise _reject(ErrorCode.VOICE_NOT_FOUND, f"Voice not found: {voice_id}")
-        if voice.consent_verified_at is None:
-            raise _reject(ErrorCode.CONSENT_MISSING, f"Voice '{voice_id}' lacks verified spoken consent")
 
         ckpt_id, ckpt_engine = await self._resolve_checkpoint(tenant_id, voice_id, checkpoint_id)
         ref_key, ref_sample_id = await self._resolve_voice_reference(tenant_id, voice, sample_id)

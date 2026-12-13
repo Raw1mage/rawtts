@@ -113,13 +113,6 @@ export function SingingStudioTab({
   onNotify,
 }: SingingStudioTabProps) {
   const activeVoiceId = selectedVoiceId ?? voices[0]?.voice_id ?? "";
-  const activeVoice = useMemo(
-    () => voices.find((v) => v.voice_id === activeVoiceId) ?? null,
-    [voices, activeVoiceId],
-  );
-  const hasConsent = Boolean(
-    activeVoice?.consent_verified_at && activeVoice?.consent_audio_key,
-  );
 
   const [studioMode, setStudioMode] = useState<"cover" | "compose">("cover");
   const [samples, setSamples] = useState<VoiceSampleRecord[]>([]);
@@ -260,7 +253,7 @@ export function SingingStudioTab({
       <div className="corpus-workbench">
         <div className="corpus-section">
           <div className="cell-subline">
-            尚無聲線資料，請先切換至「聲線列表」建立聲線並完成語音授權。
+            尚無聲線資料，請先切換至「聲線列表」建立聲線後再使用 AI 翻唱與歌詞成曲。
           </div>
         </div>
       </div>
@@ -309,9 +302,6 @@ export function SingingStudioTab({
               ))}
             </select>
           </div>
-          <span className={hasConsent ? "badge badge-published" : "badge badge-err"}>
-            {hasConsent ? "語音授權已驗證" : "缺少語音授權（無法翻唱）"}
-          </span>
         </div>
 
         <div className="panel-box" style={{ padding: "8px 10px", fontSize: 12 }}>
@@ -323,7 +313,6 @@ export function SingingStudioTab({
           <SongComposerForm
             tenantId={tenantId}
             voiceId={activeVoiceId}
-            hasConsent={hasConsent}
             samples={samples}
             onCreated={() => loadVoiceData(activeVoiceId)}
             onNotify={onNotify}
@@ -332,7 +321,6 @@ export function SingingStudioTab({
           <SingingCoverForm
             tenantId={tenantId}
             voiceId={activeVoiceId}
-            hasConsent={hasConsent}
             samples={samples}
             onCreated={() => loadVoiceData(activeVoiceId)}
             onNotify={onNotify}

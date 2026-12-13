@@ -26,21 +26,23 @@
   },
   {
     "id": "TV-02",
-    "category": "phase3a_consent_hard_gate",
-    "description": "Singing cover request for a voice lacking verified spoken consent fails fast with HTTP 409 CONSENT_MISSING before invoking any GPU separator or SVC provider",
+    "category": "phase3a_reference_gate_and_optional_consent",
+    "description": "Legacy voice with consent_verified_at=null and valid reference audio is NOT blocked by spoken-consent lockout, while a voice missing usable reference audio fails fast with HTTP 409 VOICE_REFERENCE_MISSING before invoking any GPU separator or SVC provider",
     "input": {
       "voice_consented": false,
+      "voice_has_reference_audio": false,
       "song_duration_sec": 20.0,
       "mime_type": "audio/wav",
       "provider": "mock"
     },
     "expected": {
-      "http_status": 409,
-      "error_code": "CONSENT_MISSING",
-      "outcome": "not-run",
-      "separator_called": false,
-      "svc_called": false,
-      "db_singing_jobs_created": 0
+      "missing_reference_http_status": 409,
+      "missing_reference_error_code": "VOICE_REFERENCE_MISSING",
+      "missing_reference_outcome": "not-run",
+      "unconsented_with_reference_http_status": 202,
+      "separator_called_on_missing_ref": false,
+      "svc_called_on_missing_ref": false,
+      "db_singing_jobs_created_on_missing_ref": 0
     }
   },
   {
