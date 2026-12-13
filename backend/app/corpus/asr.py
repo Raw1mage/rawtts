@@ -6,15 +6,20 @@ import asyncio
 import importlib
 import math
 import os
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+import numpy as np
+
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
 from app.models import SampleReviewStatus
 
 LOW_CONFIDENCE_THRESHOLD = 0.75
+WHISPER_SAMPLE_RATE = 16000
+AUDIO_DECODE_TIMEOUT_SEC = 30.0
 ZH_TW_INITIAL_PROMPT = (
     "以下是繁體中文台灣國語語音內容，可能夾雜英文專有名詞與技術縮寫，"
     "例如 API、RawTTS、GPU、LoRA。請使用標準繁體中文與正確標點符號轉寫。"
@@ -45,6 +50,66 @@ class AsrProvider(Protocol):
         initial_prompt: str = ZH_TW_INITIAL_PROMPT,
         enable_diarization: bool = False,
     ) -> TranscriptResult: ...
+
+
+def _decode_audio_to_f32_16k(
+    wav_path: Path, *, timeout_sec: float = AUDIO_DECODE_TIMEOUT_SEC
+) -> np.ndarray:
+    """Decode audio via ffmpeg into a 1D 16kHz mono float32 ndarray (avoids PyAV 19 ABI drift)."""
+    cmd = [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        str(wav_path),
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "-ac",
+        "1",
+        "-ar",
+        str(WHISPER_SAMPLE_RATE),
+        "pipe:1",
+    ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            timeout=timeout_sec,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise RawTTSError(
+            ErrorCode.ASR_PROVIDER_UNAVAILABLE,
+            f"ffmpeg binary is unavailable to decode {wav_path.name} for faster-whisper",
+            outcome=OutcomeClass.FAILED,
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise RawTTSError(
+            ErrorCode.ASR_PROVIDER_UNAVAILABLE,
+            f"ffmpeg audio decode timed out after {timeout_sec:.0f}s on {wav_path.name}",
+            outcome=OutcomeClass.FAILED,
+        ) from exc
+
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", errors="replace").strip() or f"exit {proc.returncode}"
+        raise RawTTSError(
+            ErrorCode.ASR_PROVIDER_UNAVAILABLE,
+            f"ffmpeg failed to decode {wav_path.name} for faster-whisper: {detail}",
+            outcome=OutcomeClass.FAILED,
+        )
+
+    raw = proc.stdout
+    if len(raw) < 4 or (len(raw) % 4) != 0:
+        raise RawTTSError(
+            ErrorCode.ASR_PROVIDER_UNAVAILABLE,
+            f"ffmpeg produced empty or misaligned PCM float32 output for {wav_path.name}",
+            outcome=OutcomeClass.FAILED,
+        )
+
+    return np.frombuffer(raw, dtype="<f4").astype(np.float32, copy=True)
 
 
 class FasterWhisperAsrProvider:
@@ -115,9 +180,10 @@ class FasterWhisperAsrProvider:
 
     def _transcribe_sync(self, wav_path: Path, initial_prompt: str) -> TranscriptResult:
         model = self._load_model()
+        audio_array = _decode_audio_to_f32_16k(wav_path)
         try:
             segments, _info = model.transcribe(
-                str(wav_path),
+                audio_array,
                 language="zh",
                 initial_prompt=initial_prompt,
                 vad_filter=False,

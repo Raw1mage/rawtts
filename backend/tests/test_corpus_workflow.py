@@ -534,3 +534,66 @@ def test_qc_rejects_low_snr_and_clipped_slices() -> None:
     res_clipped = scorer.score_clip(clipped_clip)
     assert res_clipped.review_status == SampleReviewStatus.REJECTED
     assert res_clipped.rejection_reason == "AUDIO_CLIPPED"
+
+
+def test_faster_whisper_decodes_wav_to_16k_float32_ndarray_without_pyav(tmp_path: Path) -> None:
+    """FasterWhisperAsrProvider passes a 1D 16kHz float32 ndarray (not path) to model.transcribe."""
+    from types import SimpleNamespace
+
+    from app.corpus.asr import FasterWhisperAsrProvider, WHISPER_SAMPLE_RATE
+
+    sr = 24000
+    duration_sec = 1.5
+    t = np.arange(int(duration_sec * sr), dtype=np.float64) / sr
+    tone = 0.25 * np.sin(2.0 * np.pi * 440.0 * t)
+    wav_path = tmp_path / "sample_24k.wav"
+    wav_path.write_bytes(_encode_wav(tone, sr))
+
+    captured: dict[str, object] = {}
+
+    class _FakeWhisperModel:
+        def transcribe(
+            self,
+            audio: object,
+            *,
+            language: str,
+            initial_prompt: str,
+            vad_filter: bool,
+        ) -> tuple[list[SimpleNamespace], SimpleNamespace]:
+            captured["audio"] = audio
+            captured["language"] = language
+            captured["initial_prompt"] = initial_prompt
+            captured["vad_filter"] = vad_filter
+            return (
+                [SimpleNamespace(text="今天台北天氣晴朗。", avg_logprob=-0.12)],
+                SimpleNamespace(language="zh"),
+            )
+
+    provider = FasterWhisperAsrProvider(model_size="tiny", device="cpu", compute_type="int8")
+    provider._model = _FakeWhisperModel()
+
+    result = provider._transcribe_sync(wav_path, "繁體中文測試提示")
+
+    audio = captured["audio"]
+    assert isinstance(audio, np.ndarray)
+    assert not isinstance(audio, (str, Path))
+    assert audio.ndim == 1
+    assert audio.dtype == np.float32
+    expected_samples = int(duration_sec * WHISPER_SAMPLE_RATE)
+    assert abs(audio.shape[0] - expected_samples) <= 320
+    assert float(np.max(np.abs(audio))) > 0.15
+    assert float(np.max(np.abs(audio))) <= 1.0
+    assert captured["language"] == "zh"
+    assert captured["vad_filter"] is False
+    assert result.transcript == "今天台北天氣晴朗。"
+    assert result.language == "zh-TW"
+    assert result.provider == "faster-whisper"
+    assert result.confidence > 0.85
+
+    # Negative control: invalid/corrupt file fails loud with ASR_PROVIDER_UNAVAILABLE
+    bad_wav = tmp_path / "corrupt.wav"
+    bad_wav.write_bytes(b"not-a-valid-wav-payload")
+    with pytest.raises(RawTTSError) as exc_bad:
+        provider._transcribe_sync(bad_wav, "")
+    assert exc_bad.value.code == ErrorCode.ASR_PROVIDER_UNAVAILABLE
+    assert exc_bad.value.outcome == OutcomeClass.FAILED
