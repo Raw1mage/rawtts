@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.errors import ErrorCode, OutcomeClass, RawTTSError
+from app.meeting.asr_openai import OpenAIRealtimeAsrProvider
 from app.meeting.asr_protocol import (
     MockStreamingAsrProvider,
     StreamingAsrProvider,
@@ -14,45 +15,7 @@ from app.meeting.asr_protocol import (
     StreamingAsrSession,
     StreamingAsrSessionConfig,
 )
-
-
-def _cloud_unconfigured_reason(
-    provider: StreamingAsrProviderName, env: Mapping[str, str]
-) -> str:
-    if provider in (
-        StreamingAsrProviderName.VERTEX_STT_V2,
-        StreamingAsrProviderName.GEMINI_LIVE,
-    ):
-        sa_path = env.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
-        project = env.get("RAWTTS_GCP_PROJECT", "").strip()
-        missing: list[str] = []
-        if not sa_path:
-            missing.append("GOOGLE_APPLICATION_CREDENTIALS")
-        elif not os.path.isfile(sa_path):
-            missing.append(f"GOOGLE_APPLICATION_CREDENTIALS (file missing: {sa_path})")
-        if not project:
-            missing.append("RAWTTS_GCP_PROJECT")
-        if missing:
-            return (
-                f"Streaming ASR provider '{provider.value}' requires container-isolated GCP "
-                f"configuration ({', '.join(missing)}); silent fallback to mock is disabled."
-            )
-        return (
-            f"Streaming ASR adapter '{provider.value}' is not yet registered in this build "
-            "(Milestone 2 adapter pending); silent fallback to mock is disabled."
-        )
-    if provider == StreamingAsrProviderName.OPENAI_REALTIME:
-        api_key = env.get("RAWTTS_OPENAI_API_KEY", "").strip()
-        if not api_key:
-            return (
-                "Streaming ASR provider 'openai-realtime' requires RAWTTS_OPENAI_API_KEY; "
-                "silent fallback to mock is disabled."
-            )
-        return (
-            "Streaming ASR adapter 'openai-realtime' is not yet registered in this build "
-            "(Milestone 2 adapter pending); silent fallback to mock is disabled."
-        )
-    return f"Streaming ASR provider '{provider.value}' is not configured."
+from app.meeting.asr_vertex import GeminiLiveAsrProvider, VertexSttV2StreamingProvider
 
 
 class StreamingAsrRouter:
@@ -68,6 +31,9 @@ class StreamingAsrRouter:
         self._env: Mapping[str, str] = env if env is not None else os.environ
         self._providers: dict[StreamingAsrProviderName, StreamingAsrProvider] = {
             StreamingAsrProviderName.MOCK: MockStreamingAsrProvider(),
+            StreamingAsrProviderName.VERTEX_STT_V2: VertexSttV2StreamingProvider.from_env(self._env),
+            StreamingAsrProviderName.GEMINI_LIVE: GeminiLiveAsrProvider.from_env(self._env),
+            StreamingAsrProviderName.OPENAI_REALTIME: OpenAIRealtimeAsrProvider.from_env(self._env),
         }
         if providers:
             self._providers.update(providers)
@@ -104,6 +70,7 @@ class StreamingAsrRouter:
                 ErrorCode.MEETING_ASR_UNCONFIGURED,
                 f"Unsupported streaming ASR provider '{value}'.",
                 outcome=OutcomeClass.FAILED,
+                details={"provider": str(value), "fallback_used": False},
             ) from exc
 
     def resolve_provider(
@@ -115,12 +82,15 @@ class StreamingAsrRouter:
         if adapter is None:
             raise RawTTSError(
                 ErrorCode.MEETING_ASR_UNCONFIGURED,
-                _cloud_unconfigured_reason(target, self._env),
+                f"Streaming ASR provider '{target.value}' is not registered; silent fallback to mock is disabled.",
                 outcome=OutcomeClass.FAILED,
                 details={"provider": target.value, "fallback_used": False},
             )
         if not adapter.is_configured():
-            reason = adapter.unconfigured_reason() or _cloud_unconfigured_reason(target, self._env)
+            reason = (
+                adapter.unconfigured_reason()
+                or f"Streaming ASR provider '{target.value}' is not configured; silent fallback to mock is disabled."
+            )
             raise RawTTSError(
                 ErrorCode.MEETING_ASR_UNCONFIGURED,
                 reason,
@@ -152,9 +122,16 @@ class StreamingAsrRouter:
                 reason = (
                     adapter.unconfigured_reason()
                     if adapter is not None
-                    else _cloud_unconfigured_reason(name, self._env)
+                    else f"Streaming ASR provider '{name.value}' is not registered."
                 )
                 statuses.append(
                     {"provider": name.value, "configured": False, "reason": reason}
                 )
         return statuses
+
+    def provider_summary(self) -> dict[str, Any]:
+        """Return structured provider summary including default provider and per-provider status."""
+        return {
+            "default_provider": self._default_provider.value,
+            "providers": self.provider_status(),
+        }

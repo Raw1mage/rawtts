@@ -17,9 +17,9 @@
 
 ## Milestone 2: Cloud Real-Time Streaming ASR & Speaker Diarization (`A22`, `A23`)
 
-- [ ] 2.1 Implement `VertexSttV2StreamingProvider` and `GeminiLiveAsrProvider` with speaker diarization normalization, container-isolated SA credential reading, and zero silent fallback (`A22`) — artifact: backend/app/meeting/asr_vertex.py
-- [ ] 2.2 Implement `OpenAIRealtimeAsrProvider` (Realtime Transcription WebSocket with server VAD and explicit API-key env guard) (`A23`) — artifact: backend/app/meeting/asr_openai.py
-- [ ] 2.3 Register cloud adapters in `StreamingAsrRouter` and add mocked transport + non-fallback error tests (`MEETING_ASR_UNCONFIGURED`, `MEETING_ASR_AUTH_FAILED`, `MEETING_ASR_QUOTA_EXCEEDED`) — artifact: backend/app/meeting/asr_router.py, backend/tests/test_meeting_asr_providers.py
+- [x] 2.1 Implement `VertexSttV2StreamingProvider` and `GeminiLiveAsrProvider` with speaker diarization normalization, container-isolated SA credential reading, and zero silent fallback (`A22`) — artifact: backend/app/meeting/asr_vertex.py
+- [x] 2.2 Implement `OpenAIRealtimeAsrProvider` (Realtime Transcription WebSocket with server VAD and explicit API-key env guard) (`A23`) — artifact: backend/app/meeting/asr_openai.py
+- [x] 2.3 Register cloud adapters in `StreamingAsrRouter` and add mocked transport + non-fallback error tests (`MEETING_ASR_UNCONFIGURED`, `MEETING_ASR_AUTH_FAILED`, `MEETING_ASR_QUOTA_EXCEEDED`) — artifact: backend/app/meeting/asr_router.py, backend/tests/test_meeting_asr_providers.py
 - [ ] 2.4 Execute operator-authorized live streaming ASR smoke with chosen primary cloud provider and record latency/diarization evidence — artifact: none (live smoke receipt recorded in handoff/transcript)
 
 ## Milestone 3: `cmsgw ext` Track B E2EE Live Integration & `dockerlab` Gateway Hardening
