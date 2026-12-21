@@ -26,6 +26,9 @@ data/
 *.pem
 *.key
 secrets/
+!deploy/secrets/
+deploy/secrets/*
+!deploy/secrets/.gitkeep
 
 # UXBR local screenshots (keep issues/BR_*.md tracked)
 issues/assets/

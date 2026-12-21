@@ -24,12 +24,12 @@
 
 ## Milestone 3: `cmsgw ext` Track B E2EE Live Integration & `dockerlab` Gateway Hardening
 
-- [ ] 3.1 Update `deploy/nginx.conf` with explicit WebSocket (`Upgrade`/`Connection`, `3600s` timeout) for `/rawtts/api/meetings/*/stream` and unbuffered SSE for `/rawtts/api/meetings/*/events`, and extend `deploy/build_check.py` to assert both rules — artifact: deploy/nginx.conf, deploy/build_check.py
-- [ ] 3.2 Update `deploy/docker-compose.yml` with read-only secret mount hooks for `/run/secrets/` (`cmsgw` Ed25519 key & optional GCP SA JSON; zero secrets in repo) — artifact: deploy/docker-compose.yml
+- [x] 3.1 Update `deploy/nginx.conf` with explicit WebSocket (`Upgrade`/`Connection`, `3600s` timeout) for `/rawtts/api/meetings/*/stream` and unbuffered SSE for `/rawtts/api/meetings/*/events`, and extend `deploy/build_check.py` to assert both rules — artifact: deploy/nginx.conf, deploy/build_check.py
+- [x] 3.2 Update `deploy/docker-compose.yml` with read-only secret mount hooks for `/run/secrets/` (`cmsgw` Ed25519 key & optional GCP SA JSON; zero secrets in repo) — artifact: deploy/docker-compose.yml
 - [ ] 3.3 Operator provisions `cmsgw ext` `session:user` client (`cmsai ext upsert rawtts-meeting-slides` with Track B E2EE) and `0600` key on `dockerlab`, followed by live E2EE round-trip smoke (`POST /api/v2/session` -> `message` -> sanitized slide patch) — artifact: none (operator-run `cmsgw` provisioning & live smoke receipt)
 
 ## Milestone 4: Verification, Real-Phone CDP QA & Release Gate (`VANS-GATE-2`)
 
-- [ ] 4.1 Run full `python3 scripts/verify_release.py` (`pytest`, `frontend_contract`, `docker_stack`) and verify 100% pass with zero LOC ceiling violations (`plan-validate.ts --placeholders block`) — artifact: scripts/verify_release.py
+- [x] 4.1 Run full `python3 scripts/verify_release.py` (`pytest`, `frontend_contract`, `docker_stack`) and verify 100% pass with zero LOC ceiling violations (`plan-validate.ts --placeholders block`) — artifact: scripts/verify_release.py
 - [ ] 4.2 Run real-phone CDP layout QA (`390x844` DPR 3, `1280x800`) on `會議實錄` tab verifying `headerH <= 64px`, `topChromeH <= 140px`, `overflowX === 0`, `0px` tab height jump, and zero-origin `iframe` isolation — artifact: none (CDP verification screenshots inspected in XDG scratch)
 - [ ] 4.3 Complete independent `VANS-GATE-2` milestone verification via `spec_verify_milestone` and present graduation readiness to user — artifact: none (recorded in validation.json via spec_verify_milestone)

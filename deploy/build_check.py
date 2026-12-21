@@ -57,6 +57,63 @@ def _check_file_contains(
     return results
 
 
+def _extract_nginx_block(text: str, location_header: str) -> str | None:
+    """Return the brace-delimited body of an nginx location block, or None if absent."""
+    idx = text.find(location_header)
+    if idx < 0:
+        return None
+    brace_start = text.find("{", idx + len(location_header))
+    if brace_start < 0:
+        return None
+    depth = 0
+    for pos in range(brace_start, len(text)):
+        ch = text[pos]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[brace_start : pos + 1]
+    return None
+
+
+def _check_nginx_location_block(
+    path: Path,
+    location_header: str,
+    required_directives: tuple[str, ...],
+    label: str,
+) -> list[CheckResult]:
+    if not path.is_file():
+        return [CheckResult(name=f"{label}:exists", passed=False, detail=f"missing {path}")]
+    text = path.read_text(encoding="utf-8")
+    block = _extract_nginx_block(text, location_header)
+    if block is None:
+        return [
+            CheckResult(
+                name=f"{label}:block",
+                passed=False,
+                detail=f"missing nginx location block {location_header!r} in {path.name}",
+            )
+        ]
+    results: list[CheckResult] = [
+        CheckResult(name=f"{label}:block", passed=True, detail="ok")
+    ]
+    for directive in required_directives:
+        ok = directive in block
+        results.append(
+            CheckResult(
+                name=f"{label}:{directive}",
+                passed=ok,
+                detail=(
+                    "ok"
+                    if ok
+                    else f"missing directive {directive!r} inside {location_header!r}"
+                ),
+            )
+        )
+    return results
+
+
 def _run_compose_config(compose_path: Path) -> CheckResult:
     docker_bin = shutil.which("docker")
     if not docker_bin:
@@ -137,6 +194,39 @@ def check_docker_stack(repo_root: Path | None = None) -> dict[str, Any]:
         )
     )
     checks.extend(
+        _check_nginx_location_block(
+            root / "deploy" / "nginx.conf",
+            "location ~ ^/rawtts/api/meetings/[^/]+/stream$",
+            (
+                "rewrite ^/rawtts(/.*)$ $1 break;",
+                "proxy_pass http://backend:8000;",
+                "proxy_http_version 1.1;",
+                "proxy_set_header Upgrade $http_upgrade;",
+                'proxy_set_header Connection "upgrade";',
+                "proxy_read_timeout 3600s;",
+                "proxy_send_timeout 3600s;",
+                "proxy_buffering off;",
+            ),
+            "nginx_meeting_ws",
+        )
+    )
+    checks.extend(
+        _check_nginx_location_block(
+            root / "deploy" / "nginx.conf",
+            "location ~ ^/rawtts/api/meetings/[^/]+/events$",
+            (
+                "rewrite ^/rawtts(/.*)$ $1 break;",
+                "proxy_pass http://backend:8000;",
+                "proxy_http_version 1.1;",
+                'proxy_set_header Connection "";',
+                "proxy_buffering off;",
+                "proxy_cache off;",
+                "proxy_read_timeout 3600s;",
+            ),
+            "nginx_meeting_sse",
+        )
+    )
+    checks.extend(
         _check_file_contains(
             root / "deploy" / "docker-compose.yml",
             (
@@ -145,13 +235,72 @@ def check_docker_stack(repo_root: Path | None = None) -> dict[str, Any]:
                 "gateway:",
                 "gpu-worker:",
                 "rawtts_data:/data",
+                "${RAWTTS_SECRETS_DIR:-./secrets}:/run/secrets:ro",
                 "${RAWTTS_PORT:-8115}:8080",
                 "env_file:",
                 "../.env",
                 "condition: service_healthy",
                 'profiles: ["gpu-worker"]',
+                "RAWTTS_MEETING_ASR_PROVIDER:",
+                "RAWTTS_GCP_SA_JSON_PATH:",
+                "RAWTTS_GCP_PROJECT:",
+                "RAWTTS_GCP_LOCATION:",
+                "RAWTTS_GCP_STT_RECOGNIZER:",
+                "RAWTTS_OPENAI_API_KEY:",
+                "RAWTTS_MEETING_AGENT_PROVIDER:",
+                "RAWTTS_CMSGW_BASE_URL:",
+                "RAWTTS_CMSGW_CLIENT_ID:",
+                "RAWTTS_CMSGW_ED25519_KEY_PATH:",
+                "RAWTTS_CMSGW_E2EE_MODE:",
+                "RAWTTS_CMSGW_SERVER_KID:",
+                "RAWTTS_CMSGW_SERVER_X25519_PUB:",
+                "RAWTTS_CMSGW_OPENCODE_DIR:",
             ),
             "docker_compose",
+        )
+    )
+    checks.extend(
+        _check_file_contains(
+            root / "deploy" / ".env.example",
+            (
+                "RAWTTS_SECRETS_DIR=./secrets",
+                "RAWTTS_MEETING_ASR_PROVIDER=mock",
+                "RAWTTS_GCP_SA_JSON_PATH=/run/secrets/gcp-stt-sa.json",
+                "RAWTTS_GCP_PROJECT=",
+                "RAWTTS_GCP_LOCATION=global",
+                "RAWTTS_GCP_STT_RECOGNIZER=_",
+                "RAWTTS_OPENAI_API_KEY=",
+                "RAWTTS_MEETING_AGENT_PROVIDER=mock",
+                "RAWTTS_CMSGW_BASE_URL=",
+                "RAWTTS_CMSGW_CLIENT_ID=",
+                "RAWTTS_CMSGW_ED25519_KEY_PATH=/run/secrets/cmsgw-rawtts.key",
+                "RAWTTS_CMSGW_E2EE_MODE=v1",
+                "RAWTTS_CMSGW_SERVER_KID=",
+                "RAWTTS_CMSGW_SERVER_X25519_PUB=",
+                "RAWTTS_CMSGW_OPENCODE_DIR=",
+            ),
+            "deploy_env_example",
+        )
+    )
+    checks.extend(
+        _check_file_contains(
+            root / ".gitignore",
+            (
+                "secrets/",
+                "deploy/secrets/*",
+                "!deploy/secrets/.gitkeep",
+            ),
+            "gitignore_secrets",
+        )
+    )
+    checks.extend(
+        _check_file_contains(
+            root / "backend" / "pyproject.toml",
+            (
+                "cryptography>=",
+                "websockets>=",
+            ),
+            "backend_pyproject",
         )
     )
     checks.extend(
