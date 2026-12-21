@@ -1,0 +1,14 @@
+{
+  "version": "1",
+  "entries": [],
+  "milestones": [
+    {
+      "gate_id": "VANS-GATE-2",
+      "status": "verified",
+      "by": "ses_d688cebc1ffeiYBF4jRESaj0HE",
+      "at": "2026-12-21T07:23:24.305Z",
+      "evidence_ref": "ses_d688cebc1ffeiYBF4jRESaj0HE",
+      "sha256": "eaecaa16596a40c6e17c7d01f814744a664b82d9a9eb30de697943e3247dde46"
+    }
+  ]
+}

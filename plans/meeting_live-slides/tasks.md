@@ -13,7 +13,7 @@
 - [x] 1.7 Implement `MeetingOrchestratorFacade` (per-meeting `asyncio.Lock` turn serialization + SSE fan-out) and FastAPI `create_meeting_router()` wired into `backend/app/main.py` (`A3`, `A4`) — artifact: backend/app/meeting/orchestrator.py, backend/app/meeting/router.py, backend/app/main.py
 - [x] 1.8 Implement browser same-origin `AudioWorklet` downsampler (`pcm16-downsampler.js`), dual-source `MeetingAudioCapturer` (`mic` & `mic_and_tab` with video-track drop & `AUDIO_TAB_TRACK_MISSING` fail-fast), and `MeetingAudioStreamer` + `subscribeMeetingEvents` (`A11`, `A12`) — artifact: frontend/public/worklets/pcm16-downsampler.js, frontend/src/lib/meeting-audio.ts, frontend/src/lib/meeting-stream.ts
 - [x] 1.9 Implement `SlideStageCanvas` (zero-origin `iframe sandbox=""`, strict CSP, local curated utility CSS, deck strip, auto-follow sovereignty, fullscreen, code inspector drawer), `slide-exporter.ts` (offline `.html` + Print-to-PDF), and `MeetingStudioTab` wired as the `會議實錄` tab in `page.tsx` (`A1`, `A42`, `A43`) — artifact: frontend/src/components/SlideStageCanvas.tsx, frontend/src/lib/slide-exporter.ts, frontend/src/components/MeetingStudioTab.tsx, frontend/src/app/page.tsx
-- [x] 1.10 Verify Milestone 1 Thin Slice with deterministic offline `pytest` (`TV-01`..`TV-12` backend/unit coverage) and Next.js production build (`npm run build`) — artifact: backend/tests/test_meeting_live_slides.py
+- [x] 1.10 Verify Milestone 1 Thin Slice with deterministic offline `pytest` (`TV-01`..`TV-12` backend/unit coverage) and Next.js production build (`npm run build`) — artifact: backend/tests/test_meeting_live_slides.py, frontend/tests/meeting-live-slides.test.ts
 
 ## Milestone 2: Cloud Real-Time Streaming ASR & Speaker Diarization (`A22`, `A23`)
 

@@ -750,3 +750,153 @@ async def test_cmsgw_unconfigured_fails_loud_and_probe_abort(tmp_path: Path) -> 
         ("POST", "/api/v2/session/ses_probe01/abort"),
     ]
 
+
+@pytest.mark.asyncio
+async def test_cmsgw_probe_messages_get_explicit_content_length_plaintext_and_e2ee() -> None:
+    """VANS-GATE-2 R1 BLOCKER 1: GET /api/v2/session/{id}/message sends explicit Content-Length in plaintext & E2EE."""
+    ed_priv = Ed25519PrivateKey.generate()
+    ed_pub = ed_priv.public_key()
+
+    # 1. Plaintext GET mode
+    plain_captured: dict[str, Any] = {}
+
+    def _plain_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.raw_path.decode("ascii")
+        hdrs = {k.lower(): v for k, v in request.headers.items()}
+        plain_captured["method"] = request.method
+        plain_captured["path"] = path
+        plain_captured["headers"] = hdrs
+        plain_captured["body"] = request.content
+
+        assert request.method == "GET"
+        assert "content-length" in hdrs
+        assert hdrs["content-length"] == "0"
+        assert len(request.content) == 0
+        assert "transfer-encoding" not in hdrs
+        assert "cookie" not in hdrs
+
+        canon = build_plaintext_canonical(
+            method=request.method,
+            path=path,
+            ts=hdrs["x-ext-ts"],
+            nonce=hdrs["x-ext-nonce"],
+            body=request.content,
+        )
+        assert len(canon.split("\n")) == 5
+        assert canon.endswith(hashlib.sha256(b"").hexdigest())
+        ed_pub.verify(b64u_decode(hdrs["x-ext-sig"]), canon.encode("utf-8"))
+        return httpx.Response(
+            200,
+            json=[{"info": {"role": "assistant"}, "parts": [{"type": "text", "text": "plain-recovered-json"}]}],
+        )
+
+    plain_client = CmsgwExtAgentClient(
+        CmsgwExtConfig(
+            base_url="https://cms.example.test",
+            client_id="rawtts-meeting-slides",
+            ed25519_key_path="/unused",
+            e2ee_mode="off",
+        ),
+        transport=httpx.MockTransport(_plain_handler),
+        ed25519_private_key=ed_priv,
+    )
+    assert await plain_client.probe_messages("ses_get_plain01") == "plain-recovered-json"
+    assert plain_captured["path"] == "/api/v2/session/ses_get_plain01/message"
+    assert plain_captured["headers"]["content-length"] == "0"
+
+    # 2. Track B E2EE v1 GET mode
+    srv_x25519_priv = X25519PrivateKey.generate()
+    srv_pub_raw = srv_x25519_priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    srv_pub_b64u = b64u_encode(srv_pub_raw)
+    srv_kid = b64u_encode(hashlib.sha256(srv_pub_raw).digest()[:16])
+    e2ee_captured: dict[str, Any] = {}
+
+    def _e2ee_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.raw_path.decode("ascii")
+        hdrs = {k.lower(): v for k, v in request.headers.items()}
+        e2ee_captured["method"] = request.method
+        e2ee_captured["path"] = path
+        e2ee_captured["headers"] = hdrs
+        e2ee_captured["body"] = request.content
+
+        assert request.method == "GET"
+        assert "content-length" in hdrs
+        assert hdrs["content-length"] == str(len(request.content))
+        assert "transfer-encoding" not in hdrs
+        assert "cookie" not in hdrs
+        assert hdrs["x-ext-enc"] == "v1"
+        assert hdrs["x-ext-kid"] == srv_kid
+        assert hdrs["content-type"] == "application/octet-stream"
+
+        canon = build_e2ee_canonical(
+            method=request.method,
+            path=path,
+            ts=hdrs["x-ext-ts"],
+            nonce=hdrs["x-ext-nonce"],
+            ciphertext=request.content,
+            kid=hdrs["x-ext-kid"],
+            epk=hdrs["x-ext-epk"],
+            iv=hdrs["x-ext-iv"],
+            tag=hdrs["x-ext-tag"],
+        )
+        assert len(canon.split("\n")) == 6
+        ed_pub.verify(b64u_decode(hdrs["x-ext-sig"]), canon.encode("utf-8"))
+
+        client_epk = X25519PublicKey.from_public_bytes(b64u_decode(hdrs["x-ext-epk"]))
+        shared_req = srv_x25519_priv.exchange(client_epk)
+        k_req = HKDF(
+            SHA256(), 32, b64u_decode(srv_kid) + hdrs["x-ext-nonce"].encode(), b"cmsai-ext-e2ee-v1-req"
+        ).derive(shared_req)
+        aad_req = (
+            f"v1|{hdrs['x-ext-client']}|GET|{path}|{hdrs['x-ext-ts']}|"
+            f"{hdrs['x-ext-nonce']}|{srv_kid}|{hdrs['x-ext-epk']}|{hdrs['x-ext-iv']}"
+        ).encode("utf-8")
+        plain_req = AESGCM(k_req).decrypt(
+            b64u_decode(hdrs["x-ext-iv"]), request.content + b64u_decode(hdrs["x-ext-tag"]), aad_req
+        )
+        assert plain_req == b""
+
+        resp_plain = json.dumps(
+            [{"info": {"role": "assistant"}, "parts": [{"type": "text", "text": "e2ee-recovered-json"}]}]
+        ).encode("utf-8")
+        resp_eph = X25519PrivateKey.generate()
+        resp_epk = b64u_encode(resp_eph.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
+        resp_iv_raw = os.urandom(12)
+        resp_iv = b64u_encode(resp_iv_raw)
+        shared_resp = resp_eph.exchange(client_epk)
+        k_resp = HKDF(
+            SHA256(), 32, b64u_decode(srv_kid) + hdrs["x-ext-nonce"].encode(), b"cmsai-ext-e2ee-v1-resp"
+        ).derive(shared_resp)
+        resp_aad = (
+            f"v1-resp|{hdrs['x-ext-client']}|200|{hdrs['x-ext-nonce']}|{srv_kid}|{resp_epk}|{resp_iv}"
+        ).encode("utf-8")
+        ct_tag = AESGCM(k_resp).encrypt(resp_iv_raw, resp_plain, resp_aad)
+        return httpx.Response(
+            200,
+            content=ct_tag[:-16],
+            headers={
+                "X-Ext-Enc": "v1",
+                "X-Ext-Kid": srv_kid,
+                "X-Ext-Epk": resp_epk,
+                "X-Ext-Iv": resp_iv,
+                "X-Ext-Tag": b64u_encode(ct_tag[-16:]),
+            },
+        )
+
+    e2ee_client = CmsgwExtAgentClient(
+        CmsgwExtConfig(
+            base_url="https://cms.example.test",
+            client_id="rawtts-meeting-slides",
+            ed25519_key_path="/unused",
+            e2ee_mode="v1",
+            server_x25519_kid=srv_kid,
+            server_x25519_pub_b64u=srv_pub_b64u,
+        ),
+        transport=httpx.MockTransport(_e2ee_handler),
+        ed25519_private_key=ed_priv,
+    )
+    assert await e2ee_client.probe_messages("ses_get_e2ee01") == "e2ee-recovered-json"
+    assert e2ee_captured["path"] == "/api/v2/session/ses_get_e2ee01/message"
+    assert e2ee_captured["headers"]["content-length"] == str(len(e2ee_captured["body"]))
+
+

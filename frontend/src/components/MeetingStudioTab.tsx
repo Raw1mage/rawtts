@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { SlideStageCanvas } from "@/components/SlideStageCanvas";
+import { SlideStageCanvas, applySlideUpdateWithSovereignty, jumpToLatestWithSovereignty, selectSlideWithSovereignty } from "@/components/SlideStageCanvas";
 import {
   ApiError, abortMeetingAgent, createMeeting, getMeeting,
   listMeetings, stopMeeting, triggerMeetingAgent,
@@ -71,10 +71,12 @@ export function MeetingStudioTab({ tenantId, onNotify }: MeetingStudioTabProps) 
   const streamerRef = useRef<MeetingAudioStreamer | null>(null);
   const sseUnsubRef = useRef<(() => void) | null>(null);
   const autoFollowRef = useRef(true);
+  const selectedSlideIdxRef = useRef(0);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const displaySupported = typeof window !== "undefined" && isDisplayMediaAudioSupported();
 
   useEffect(() => { autoFollowRef.current = autoFollow; }, [autoFollow]);
+  useEffect(() => { selectedSlideIdxRef.current = selectedSlideIdx; }, [selectedSlideIdx]);
 
   const cleanupMedia = useCallback(() => {
     capturerRef.current?.stop();
@@ -122,15 +124,12 @@ export function MeetingStudioTab({ tenantId, onNotify }: MeetingStudioTabProps) 
       onSlideUpdated: (p) => {
         if (typeof p.deck_revision === "number") setDeckRevision(p.deck_revision);
         setSlides((prev) => {
-          const map = new Map(prev.map((s) => [s.slide_id, s]));
-          for (const id of p.deleted_slide_ids ?? []) map.delete(id);
-          for (const s of p.slides ?? []) map.set(s.slide_id, s);
-          const sorted = sortSlides(Array.from(map.values()));
-          if (sorted.length > 0) {
-            if (autoFollowRef.current) { setSelectedSlideIdx(sorted.length - 1); setHasUnseenLatest(false); }
-            else setHasUnseenLatest(true);
-          }
-          return sorted;
+          const next = applySlideUpdateWithSovereignty(
+            { slides: prev, selectedIndex: selectedSlideIdxRef.current, autoFollow: autoFollowRef.current, hasUnseenLatest: false },
+            p.slides ?? [], p.deleted_slide_ids ?? [],
+          );
+          if (next.slides.length > 0) { setSelectedSlideIdx(next.selectedIndex); setHasUnseenLatest(next.hasUnseenLatest); }
+          return next.slides;
         });
       },
       onError: (e) => onNotify(`[${e.error_code ?? "MEETING_ERROR"}] ${e.error_message ?? "會議串流發生錯誤"}`, true),
@@ -244,9 +243,8 @@ export function MeetingStudioTab({ tenantId, onNotify }: MeetingStudioTabProps) 
   };
 
   const handleSelectSlide = (idx: number) => {
-    setSelectedSlideIdx(idx);
-    if (slides.length > 0 && idx < slides.length - 1 && autoFollow) setAutoFollow(false);
-    else if (slides.length > 0 && idx === slides.length - 1) setHasUnseenLatest(false);
+    const next = selectSlideWithSovereignty({ slides, selectedIndex: selectedSlideIdx, autoFollow, hasUnseenLatest }, idx);
+    setSelectedSlideIdx(next.selectedIndex); setAutoFollow(next.autoFollow); setHasUnseenLatest(next.hasUnseenLatest);
   };
 
   const rmsDbfs = audioTel.rms > 0 ? Math.max(-96, 20 * Math.log10(audioTel.rms)) : -96;
@@ -382,9 +380,8 @@ export function MeetingStudioTab({ tenantId, onNotify }: MeetingStudioTabProps) 
             });
           }}
           onJumpToLatest={() => {
-            setAutoFollow(true);
-            setHasUnseenLatest(false);
-            if (slides.length > 0) setSelectedSlideIdx(slides.length - 1);
+            const next = jumpToLatestWithSovereignty({ slides, selectedIndex: selectedSlideIdx, autoFollow, hasUnseenLatest });
+            setAutoFollow(next.autoFollow); setHasUnseenLatest(next.hasUnseenLatest); setSelectedSlideIdx(next.selectedIndex);
           }}
         />
       </div>

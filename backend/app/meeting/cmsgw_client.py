@@ -301,8 +301,7 @@ class CmsgwExtAgentClient:
                 headers["Content-Type"] = "application/json"
 
         headers["X-Ext-Sig"] = b64u_encode(ed_key.sign(canonical.encode("utf-8")))
-        if method_up == "POST" or wire_body:
-            headers["Content-Length"] = str(len(wire_body))
+        headers["Content-Length"] = str(len(wire_body))
 
         async with httpx.AsyncClient(
             base_url=self._config.base_url,
@@ -310,7 +309,12 @@ class CmsgwExtAgentClient:
             timeout=timeout_sec if timeout_sec is not None else self._config.turn_timeout_sec,
             cookies=None,
         ) as client:
-            req = client.build_request(method=method_up, url=path, headers=headers, content=wire_body if method_up == "POST" else None)
+            req = client.build_request(
+                method=method_up,
+                url=path,
+                headers=headers,
+                content=wire_body if (method_up == "POST" or wire_body) else None,
+            )
             req.headers.pop("cookie", None)
             resp = await client.send(req)
 

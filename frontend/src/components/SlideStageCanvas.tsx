@@ -93,6 +93,84 @@ export function buildSandboxedSrcdoc(
 </html>`;
 }
 
+export interface SlideSovereigntyState {
+  slides: SlideRecord[];
+  selectedIndex: number;
+  autoFollow: boolean;
+  hasUnseenLatest: boolean;
+}
+
+/**
+ * Pure state transition for incoming SSE slide updates preserving user viewport sovereignty.
+ */
+export function applySlideUpdateWithSovereignty(
+  state: SlideSovereigntyState,
+  incomingSlides: SlideRecord[],
+  deletedSlideIds: string[] = [],
+): SlideSovereigntyState {
+  const map = new Map(state.slides.map((s) => [s.slide_id, s]));
+  for (const id of deletedSlideIds) map.delete(id);
+  for (const s of incomingSlides) map.set(s.slide_id, s);
+  const sorted = Array.from(map.values()).sort((a, b) =>
+    a.order_index !== b.order_index
+      ? a.order_index - b.order_index
+      : a.slide_id.localeCompare(b.slide_id),
+  );
+  if (sorted.length === 0) {
+    return {
+      slides: sorted,
+      selectedIndex: 0,
+      autoFollow: state.autoFollow,
+      hasUnseenLatest: false,
+    };
+  }
+  if (state.autoFollow) {
+    return {
+      slides: sorted,
+      selectedIndex: sorted.length - 1,
+      autoFollow: true,
+      hasUnseenLatest: false,
+    };
+  }
+  return {
+    slides: sorted,
+    selectedIndex: Math.max(0, Math.min(state.selectedIndex, sorted.length - 1)),
+    autoFollow: false,
+    hasUnseenLatest: true,
+  };
+}
+
+/**
+ * Pure state transition when user manually selects a slide index.
+ */
+export function selectSlideWithSovereignty(
+  state: SlideSovereigntyState,
+  idx: number,
+): SlideSovereigntyState {
+  const pauseAuto = state.slides.length > 0 && idx < state.slides.length - 1 && state.autoFollow;
+  const clearUnseen = state.slides.length > 0 && idx === state.slides.length - 1;
+  return {
+    ...state,
+    selectedIndex: idx,
+    autoFollow: pauseAuto ? false : state.autoFollow,
+    hasUnseenLatest: clearUnseen ? false : state.hasUnseenLatest,
+  };
+}
+
+/**
+ * Pure state transition when user clicks "跳至最新".
+ */
+export function jumpToLatestWithSovereignty(
+  state: SlideSovereigntyState,
+): SlideSovereigntyState {
+  return {
+    ...state,
+    selectedIndex: state.slides.length > 0 ? state.slides.length - 1 : 0,
+    autoFollow: true,
+    hasUnseenLatest: false,
+  };
+}
+
 export interface SlideStageCanvasProps {
   slides: SlideRecord[];
   deckRevision: number;
