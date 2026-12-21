@@ -265,7 +265,7 @@ export function SlideStageCanvas({
             style={{
               width: 1280,
               height: 720,
-              transform: `scale(${scale})`,
+              transform: `translate(-50%, -50%) scale(${scale})`,
             }}
           >
             <iframe

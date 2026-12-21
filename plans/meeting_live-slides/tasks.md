@@ -31,5 +31,5 @@
 ## Milestone 4: Verification, Real-Phone CDP QA & Release Gate (`VANS-GATE-2`)
 
 - [x] 4.1 Run full `python3 scripts/verify_release.py` (`pytest`, `frontend_contract`, `docker_stack`) and verify 100% pass with zero LOC ceiling violations (`plan-validate.ts --placeholders block`) — artifact: scripts/verify_release.py
-- [ ] 4.2 Run real-phone CDP layout QA (`390x844` DPR 3, `1280x800`) on `會議實錄` tab verifying `headerH <= 64px`, `topChromeH <= 140px`, `overflowX === 0`, `0px` tab height jump, and zero-origin `iframe` isolation — artifact: none (CDP verification screenshots inspected in XDG scratch)
+- [x] 4.2 Run real-phone CDP layout QA (`390x844` DPR 3, `1280x800`) on `會議實錄` tab verifying `headerH <= 64px`, `topChromeH <= 140px`, `overflowX === 0`, `0px` tab height jump, and zero-origin `iframe` isolation — artifact: none (CDP verification screenshots inspected in XDG scratch)
 - [ ] 4.3 Complete independent `VANS-GATE-2` milestone verification via `spec_verify_milestone` and present graduation readiness to user — artifact: none (recorded in validation.json via spec_verify_milestone)
