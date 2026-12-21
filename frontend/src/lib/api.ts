@@ -798,3 +798,73 @@ export function listSongGenerations(
     { tenantId },
   );
 }
+
+export function createMeeting(
+  tenantId: string,
+  payload: import("./types").MeetingCreateRequest,
+): Promise<import("./types").MeetingRecord> {
+  return requestJson<import("./types").MeetingRecord>("/api/meetings", {
+    method: "POST",
+    tenantId,
+    body: payload,
+  });
+}
+
+export async function listMeetings(
+  tenantId: string,
+): Promise<import("./types").MeetingRecord[]> {
+  const res = await requestJson<
+    import("./types").MeetingListResponse | import("./types").MeetingRecord[]
+  >("/api/meetings", { tenantId });
+  return Array.isArray(res) ? res : (res.meetings ?? []);
+}
+
+export function getMeeting(
+  tenantId: string,
+  meetingId: string,
+): Promise<import("./types").MeetingDetailResponse> {
+  return requestJson<import("./types").MeetingDetailResponse>(
+    `/api/meetings/${encodeURIComponent(meetingId)}`,
+    { tenantId },
+  );
+}
+
+export function stopMeeting(
+  tenantId: string,
+  meetingId: string,
+): Promise<import("./types").MeetingRecord> {
+  return requestJson<import("./types").MeetingRecord>(
+    `/api/meetings/${encodeURIComponent(meetingId)}/stop`,
+    { method: "POST", tenantId },
+  );
+}
+
+export function deleteMeeting(
+  tenantId: string,
+  meetingId: string,
+): Promise<{ deleted: boolean; meeting_id: string }> {
+  return requestJson<{ deleted: boolean; meeting_id: string }>(
+    `/api/meetings/${encodeURIComponent(meetingId)}`,
+    { method: "DELETE", tenantId },
+  );
+}
+
+export function triggerMeetingAgent(
+  tenantId: string,
+  meetingId: string,
+): Promise<{ triggered: boolean; queued_utterances?: number }> {
+  return requestJson<{ triggered: boolean; queued_utterances?: number }>(
+    `/api/meetings/${encodeURIComponent(meetingId)}/agent/trigger`,
+    { method: "POST", tenantId },
+  );
+}
+
+export function abortMeetingAgent(
+  tenantId: string,
+  meetingId: string,
+): Promise<{ aborted: boolean }> {
+  return requestJson<{ aborted: boolean }>(
+    `/api/meetings/${encodeURIComponent(meetingId)}/agent/abort`,
+    { method: "POST", tenantId },
+  );
+}

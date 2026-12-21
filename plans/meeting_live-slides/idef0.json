@@ -1,0 +1,364 @@
+{
+  "diagram_title": "RawTTS Live Meeting ASR & Code-Driven Slides",
+  "node_reference": "A0",
+  "activities": [
+    {
+      "id": "A1",
+      "title": "Capture & Stream Meeting Audio",
+      "description": "Capture live microphone or mixed microphone+tab audio in the Meeting Studio tab, downsample to 16kHz mono PCM16 via AudioWorklet, stream over WebSocket, and archive raw WAV to BlobStore.",
+      "modules": [
+        {
+          "path": "frontend/src/components/MeetingStudioTab.tsx",
+          "responsibility": "Top-level Meeting Studio tab facade coordinating audio source controls, live transcript stream, sandboxed slide canvas, and SSE/WS bindings (<= 400 LOC)",
+          "facade": true,
+          "max_lines": 400,
+          "exports": ["MeetingStudioTab"],
+          "stateOwnership": "meeting_studio_ui_state",
+          "module_depends_on": [
+            "frontend/src/lib/meeting-audio.ts",
+            "frontend/src/lib/meeting-stream.ts",
+            "frontend/src/components/SlideStageCanvas.tsx",
+            "frontend/src/lib/slide-exporter.ts"
+          ]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A1: Capture & Stream Meeting Audio",
+        "node_reference": "A1",
+        "activities": [
+          {
+            "id": "A11",
+            "title": "Mix Mic & Tab Audio",
+            "description": "Acquire getUserMedia mic stream and optional getDisplayMedia tab/system audio (dropping unused video track cleanly), mix via AudioContext, and emit 16kHz mono PCM16 frames through same-origin AudioWorkletNode.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/lib/meeting-audio.ts",
+                "responsibility": "Dual-source WebAudio mixer, same-origin AudioWorklet PCM16 16kHz downsampler loader, and live RMS/clipping telemetry (<= 450 LOC)",
+                "max_lines": 450,
+                "exports": ["MeetingAudioCapturer", "AudioSourceMode", "MeetingAudioFrame"],
+                "stateOwnership": "browser_audio_graph_state"
+              }
+            ]
+          },
+          {
+            "id": "A12",
+            "title": "Stream PCM Over WebSocket",
+            "description": "Frame PCM16 chunks with monotonic sequence numbers and timestamps over WS /api/meetings/{id}/stream with bounded queue backpressure, plus consume live meeting SSE events.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/lib/meeting-stream.ts",
+                "responsibility": "WebSocket PCM16 binary transport with backpressure metrics and fetch-based SSE meeting event subscriber (<= 350 LOC)",
+                "max_lines": 350,
+                "exports": ["MeetingAudioStreamer", "subscribeMeetingEvents", "MeetingSseEvent"],
+                "stateOwnership": "browser_ws_sse_transport_state",
+                "module_depends_on": ["frontend/src/lib/meeting-audio.ts"]
+              }
+            ]
+          },
+          {
+            "id": "A13",
+            "title": "Ingest Stream & Archive WAV",
+            "description": "Receive WS PCM16 frames in FastAPI, validate frame headers and tenant scope, tee PCM bytes to StreamingAsrSession, and finalize archived WAV in XDG scratch to BlobStore.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/meeting/ws_ingest.py",
+                "responsibility": "FastAPI WebSocket PCM16 frame receiver, chunk validator, scratch WAV recorder, and BlobStore archival on session close (<= 400 LOC)",
+                "max_lines": 400,
+                "exports": ["MeetingWsIngestHandler", "AudioFrameHeader", "ArchivedMeetingAudio"],
+                "stateOwnership": "ws_audio_spool_state"
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A1_I1", "source": "EXTERNAL", "target": "A11:input", "label": "Mic & Tab Audio", "type": "input" },
+          { "id": "A1_C1", "source": "EXTERNAL", "target": "A11:control", "label": "Source Mode & 16kHz", "type": "control" },
+          { "id": "A1_C2", "source": "EXTERNAL", "target": "A12:control", "label": "Tenant & Backpressure", "type": "control" },
+          { "id": "A1_C3", "source": "EXTERNAL", "target": "A13:control", "label": "WS Auth & Size Limits", "type": "control" },
+          { "id": "A1_M1", "source": "EXTERNAL", "target": "A11:mechanism", "label": "WebAudio Worklet", "type": "mechanism" },
+          { "id": "A1_M2", "source": "EXTERNAL", "target": "A12:mechanism", "label": "Browser WS Client", "type": "mechanism" },
+          { "id": "A1_M3", "source": "EXTERNAL", "target": "A13:mechanism", "label": "FastAPI WS & BlobStore", "type": "mechanism" },
+          { "id": "A1_F1", "source": "A11:output", "target": "A12:input", "label": "PCM16 16kHz Frames", "type": "input" },
+          { "id": "A1_F2", "source": "A12:output", "target": "A13:input", "label": "WS Binary Frames", "type": "input" },
+          { "id": "A1_O1", "source": "A13:output", "target": "EXTERNAL", "label": "Validated PCM & WAV", "type": "output" }
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "title": "Transcribe & Diarize Live Speech",
+      "description": "Route live 16kHz PCM16 streams through pluggable StreamingAsrProvider adapters (Vertex STT v2 / Gemini Live / OpenAI Realtime / Mock) with speaker diarization and zero silent provider fallback.",
+      "modules": [
+        {
+          "path": "backend/app/meeting/asr_router.py",
+          "responsibility": "Facade resolving configured StreamingAsrProvider with strict non-fallback errors and health reporting (<= 300 LOC)",
+          "facade": true,
+          "max_lines": 300,
+          "exports": ["StreamingAsrRouter", "StreamingAsrProviderName"],
+          "stateOwnership": "streaming_asr_registry_state",
+          "module_depends_on": [
+            "backend/app/meeting/asr_protocol.py",
+            "backend/app/meeting/asr_vertex.py",
+            "backend/app/meeting/asr_openai.py"
+          ]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A2: Transcribe & Diarize Live Speech",
+        "node_reference": "A2",
+        "activities": [
+          {
+            "id": "A21",
+            "title": "Define Streaming ASR Protocol",
+            "description": "Define StreamingAsrProvider and StreamingAsrSession protocols, canonical TranscriptEvent (partial/final, speaker_label, timestamps, confidence), and deterministic MockStreamingAsrProvider for offline CI.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/meeting/asr_protocol.py",
+                "responsibility": "StreamingAsrProvider protocol, TranscriptEvent schema, and deterministic MockStreamingAsrProvider (<= 350 LOC)",
+                "max_lines": 350,
+                "exports": ["StreamingAsrProvider", "StreamingAsrSession", "TranscriptEvent", "MockStreamingAsrProvider"],
+                "stateOwnership": "mock_asr_session_state"
+              }
+            ]
+          },
+          {
+            "id": "A22",
+            "title": "Stream GCP Vertex / Gemini ASR",
+            "description": "Adapt Google Cloud Speech-to-Text v2 Streaming (diarization + zh-TW/en-US) and Gemini Live Multimodal WS using container-isolated credentials and vertex-oauth-audio non-fallback discipline.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/meeting/asr_vertex.py",
+                "responsibility": "Vertex STT v2 streaming and Gemini Live WS adapters with isolated ADC/SA credential handling and diarization normalization (<= 550 LOC)",
+                "max_lines": 550,
+                "exports": ["VertexSttV2StreamingProvider", "GeminiLiveAsrProvider"],
+                "stateOwnership": "vertex_asr_stream_state",
+                "module_depends_on": ["backend/app/meeting/asr_protocol.py"]
+              }
+            ]
+          },
+          {
+            "id": "A23",
+            "title": "Stream OpenAI Realtime ASR",
+            "description": "Adapt OpenAI Realtime Transcription WebSocket with server VAD turn detection, incremental delta/completed transcripts, and explicit API-key env validation.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/meeting/asr_openai.py",
+                "responsibility": "OpenAI Realtime Transcription WebSocket adapter with server VAD and explicit error taxonomy (<= 450 LOC)",
+                "max_lines": 450,
+                "exports": ["OpenAIRealtimeAsrProvider"],
+                "stateOwnership": "openai_asr_stream_state",
+                "module_depends_on": ["backend/app/meeting/asr_protocol.py"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A2_I1", "source": "EXTERNAL", "target": "A21:input", "label": "Validated PCM Stream", "type": "input" },
+          { "id": "A2_C1", "source": "EXTERNAL", "target": "A21:control", "label": "ASR Provider Config", "type": "control" },
+          { "id": "A2_C2", "source": "EXTERNAL", "target": "A22:control", "label": "GCP SA & Non-Fallback", "type": "control" },
+          { "id": "A2_C3", "source": "EXTERNAL", "target": "A23:control", "label": "OpenAI Key & VAD", "type": "control" },
+          { "id": "A2_M1", "source": "EXTERNAL", "target": "A21:mechanism", "label": "Mock ASR Engine", "type": "mechanism" },
+          { "id": "A2_M2", "source": "EXTERNAL", "target": "A22:mechanism", "label": "GCP Vertex / STT v2", "type": "mechanism" },
+          { "id": "A2_M3", "source": "EXTERNAL", "target": "A23:mechanism", "label": "OpenAI Realtime WS", "type": "mechanism" },
+          { "id": "A2_F1", "source": "A21:output", "target": "A22:input", "label": "Vertex Audio Session", "type": "input" },
+          { "id": "A2_F2", "source": "A21:output", "target": "A23:input", "label": "OpenAI Audio Session", "type": "input" },
+          { "id": "A2_O1", "source": "A22:output", "target": "EXTERNAL", "label": "Vertex Transcript Stream", "type": "output" },
+          { "id": "A2_O2", "source": "A23:output", "target": "EXTERNAL", "label": "OpenAI Transcript Stream", "type": "output" },
+          { "id": "A2_O3", "source": "A21:output", "target": "EXTERNAL", "label": "Mock Transcript Stream", "type": "output" }
+        ]
+      }
+    },
+    {
+      "id": "A3",
+      "title": "Synthesize Slide Patches via Agent",
+      "description": "Coalesce finalized utterances into debounced batches with untrusted-data framing, invoke downstream CMSAI agent via cmsgw ext a2c with serialized turns, and sanitize returned slide patches.",
+      "modules": [
+        {
+          "path": "backend/app/meeting/orchestrator.py",
+          "responsibility": "MeetingOrchestratorFacade owning per-meeting live coordination, turn mutex serialization, and SSE fan-out (<= 400 LOC)",
+          "facade": true,
+          "max_lines": 400,
+          "exports": ["MeetingOrchestratorFacade", "ActiveMeetingRuntime"],
+          "stateOwnership": "meeting_orchestrator_runtime_state",
+          "module_depends_on": [
+            "backend/app/meeting/ws_ingest.py",
+            "backend/app/meeting/asr_router.py",
+            "backend/app/meeting/coalescer.py",
+            "backend/app/meeting/cmsgw_client.py",
+            "backend/app/meeting/slide_sanitizer.py",
+            "backend/app/storage/meeting_repo.py"
+          ]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A3: Synthesize Slide Patches via Agent",
+        "node_reference": "A3",
+        "activities": [
+          {
+            "id": "A31",
+            "title": "Coalesce & Frame Transcripts",
+            "description": "Accumulate finalized utterances across utterance/time/token debounce windows, wrap spoken text inside untrusted-data delimiters to neutralize prompt injection, and build incremental deck-context prompts.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/meeting/coalescer.py",
+                "responsibility": "Debounce batcher, untrusted-data prompt framer, and slide-patch schema instruction builder (<= 350 LOC)",
+                "max_lines": 350,
+                "exports": ["TranscriptCoalescer", "CoalescedBatch", "build_slide_agent_prompt"],
+                "stateOwnership": "transcript_coalescer_buffer_state"
+              }
+            ]
+          },
+          {
+            "id": "A32",
+            "title": "Sign & Invoke cmsgw Agent",
+            "description": "Implement AgentSlideProvider protocol, deterministic MockSlideAgentProvider, and CmsgwExtAgentClient with Ed25519 5-line plaintext and Track B X25519+HKDF+AES-256-GCM 6-line E2EE signing over session:user routes.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/meeting/cmsgw_client.py",
+                "responsibility": "cmsgw ext a2c Ed25519/E2EE client (session create/message/abort), turn lock, and MockSlideAgentProvider (<= 600 LOC)",
+                "max_lines": 600,
+                "exports": ["AgentSlideProvider", "CmsgwExtAgentClient", "CmsgwExtConfig", "MockSlideAgentProvider"],
+                "stateOwnership": "cmsgw_session_client_state"
+              }
+            ]
+          },
+          {
+            "id": "A33",
+            "title": "Validate & Sanitize Slide Patches",
+            "description": "Parse and validate structured SlidePatchBatch JSON (upsert|reorder|delete), sanitize HTML/Tailwind/SVG against strict tag/attribute/CSS allowlists, and compute monotonic deck state updates.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/meeting/slide_sanitizer.py",
+                "responsibility": "Strict Pydantic SlidePatchBatch validator, HTML/SVG allowlist sanitizer, and deterministic deck reducer (<= 450 LOC)",
+                "max_lines": 450,
+                "exports": ["SlidePatchBatch", "SlidePatchOp", "sanitize_slide_markup", "apply_slide_patches"],
+                "stateOwnership": "slide_patch_validation_rules_state"
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A3_I1", "source": "EXTERNAL", "target": "A31:input", "label": "Finalized Utterances", "type": "input" },
+          { "id": "A3_C1", "source": "EXTERNAL", "target": "A31:control", "label": "Debounce & Injection Rules", "type": "control" },
+          { "id": "A3_C2", "source": "EXTERNAL", "target": "A32:control", "label": "Ed25519 Key & E2EE Cfg", "type": "control" },
+          { "id": "A3_C3", "source": "EXTERNAL", "target": "A33:control", "label": "HTML/SVG Allowlist", "type": "control" },
+          { "id": "A3_M1", "source": "EXTERNAL", "target": "A31:mechanism", "label": "Coalescer Worker", "type": "mechanism" },
+          { "id": "A3_M2", "source": "EXTERNAL", "target": "A32:mechanism", "label": "cmsgw ext (a2c)", "type": "mechanism" },
+          { "id": "A3_M3", "source": "EXTERNAL", "target": "A33:mechanism", "label": "Sanitizer & Schema", "type": "mechanism" },
+          { "id": "A3_F1", "source": "A31:output", "target": "A32:input", "label": "Framed Agent Prompt", "type": "input" },
+          { "id": "A3_F2", "source": "A32:output", "target": "A33:input", "label": "Raw Agent JSON", "type": "input" },
+          { "id": "A3_O1", "source": "A33:output", "target": "EXTERNAL", "label": "Sanitized Slide Patches", "type": "output" }
+        ]
+      }
+    },
+    {
+      "id": "A4",
+      "title": "Persist, Broadcast & Render Live Slides",
+      "description": "Persist meeting transcripts, agent turns, and slide versions in MeetingRepository, broadcast live SSE updates via FastAPI router, render inside a zero-origin sandboxed iframe, and export standalone HTML/Print-PDF.",
+      "modules": [
+        {
+          "path": "backend/app/meeting/router.py",
+          "responsibility": "FastAPI REST, WebSocket, and SSE router facade exposing /api/meetings/* endpoints (<= 400 LOC)",
+          "facade": true,
+          "max_lines": 400,
+          "exports": ["create_meeting_router"],
+          "stateOwnership": "meeting_http_route_bindings",
+          "module_depends_on": [
+            "backend/app/meeting/orchestrator.py",
+            "backend/app/storage/meeting_repo.py"
+          ]
+        }
+      ],
+      "decomposition": {
+        "diagram_title": "A4: Persist, Broadcast & Render Live Slides",
+        "node_reference": "A4",
+        "activities": [
+          {
+            "id": "A41",
+            "title": "Persist Meeting & Deck State",
+            "description": "Store meetings, diarized utterances, versioned sanitized slides, and agent turn audit records behind MeetingRepository / SQLiteMeetingRepository abstraction.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "backend/app/storage/meeting_repo.py",
+                "responsibility": "MeetingRepository protocol and SQLiteMeetingRepository persistence for meetings, utterances, slides, and agent turns (<= 450 LOC)",
+                "max_lines": 450,
+                "exports": ["MeetingRepository", "SQLiteMeetingRepository", "MeetingRecord", "UtteranceRecord", "SlideRecord"],
+                "stateOwnership": "sqlite_meeting_tables_state"
+              }
+            ]
+          },
+          {
+            "id": "A42",
+            "title": "Render Sandboxed Slide Stage",
+            "description": "Display live slide strip, active sandboxed iframe stage (NO allow-same-origin, strict CSP, zero-script declarative default), auto-follow pause/resume, fullscreen mode, and code inspector drawer.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/components/SlideStageCanvas.tsx",
+                "responsibility": "Sandboxed iframe slide renderer, deck strip, auto-follow toggle, fullscreen presenter, and code inspector (<= 450 LOC)",
+                "max_lines": 450,
+                "exports": ["SlideStageCanvas", "buildSandboxedSrcdoc"],
+                "stateOwnership": "slide_stage_view_state"
+              }
+            ]
+          },
+          {
+            "id": "A43",
+            "title": "Export Standalone Deck HTML",
+            "description": "Compile sanitized deck slides plus local self-contained utility CSS tokens and @media print pagination rules into a downloadable offline .html file ready for browser Print-to-PDF.",
+            "decomposition": null,
+            "modules": [
+              {
+                "path": "frontend/src/lib/slide-exporter.ts",
+                "responsibility": "Self-contained offline HTML deck builder with embedded utility CSS, keyboard navigation, and Print-to-PDF styles (<= 300 LOC)",
+                "max_lines": 300,
+                "exports": ["buildStandaloneDeckHtml", "downloadStandaloneDeckHtml"],
+                "stateOwnership": "slide_export_bundle_state",
+                "module_depends_on": ["frontend/src/components/SlideStageCanvas.tsx"]
+              }
+            ]
+          }
+        ],
+        "arrows": [
+          { "id": "A4_I1", "source": "EXTERNAL", "target": "A41:input", "label": "Transcripts & Patches", "type": "input" },
+          { "id": "A4_C1", "source": "EXTERNAL", "target": "A41:control", "label": "Tenant & Version Rules", "type": "control" },
+          { "id": "A4_C2", "source": "EXTERNAL", "target": "A42:control", "label": "Sandbox CSP & Follow", "type": "control" },
+          { "id": "A4_C3", "source": "EXTERNAL", "target": "A43:control", "label": "Offline Print Rules", "type": "control" },
+          { "id": "A4_M1", "source": "EXTERNAL", "target": "A41:mechanism", "label": "SQLite & EventBus", "type": "mechanism" },
+          { "id": "A4_M2", "source": "EXTERNAL", "target": "A42:mechanism", "label": "Sandboxed iframe DOM", "type": "mechanism" },
+          { "id": "A4_M3", "source": "EXTERNAL", "target": "A43:mechanism", "label": "Local CSS & Blob URL", "type": "mechanism" },
+          { "id": "A4_F1", "source": "A41:output", "target": "A42:input", "label": "Live SSE Deck State", "type": "input" },
+          { "id": "A4_F2", "source": "A42:output", "target": "A43:input", "label": "Active Slide Deck", "type": "input" },
+          { "id": "A4_O1", "source": "A43:output", "target": "EXTERNAL", "label": "Standalone HTML / PDF", "type": "output" }
+        ]
+      }
+    }
+  ],
+  "arrows": [
+    { "id": "AR_I1", "source": "EXTERNAL", "target": "A1:input", "label": "Live Mic / Tab Audio", "type": "input" },
+    { "id": "AR_C1", "source": "EXTERNAL", "target": "A1:control", "label": "Tenant & Audio Config", "type": "control" },
+    { "id": "AR_C2", "source": "EXTERNAL", "target": "A2:control", "label": "ASR Policy & Creds", "type": "control" },
+    { "id": "AR_C3", "source": "EXTERNAL", "target": "A3:control", "label": "cmsgw Key & Schema", "type": "control" },
+    { "id": "AR_C4", "source": "EXTERNAL", "target": "A4:control", "label": "Sandbox CSP Policy", "type": "control" },
+    { "id": "AR_M1", "source": "EXTERNAL", "target": "A1:mechanism", "label": "WebAudio & FastAPI WS", "type": "mechanism" },
+    { "id": "AR_M2", "source": "EXTERNAL", "target": "A2:mechanism", "label": "Cloud Streaming ASR", "type": "mechanism" },
+    { "id": "AR_M3", "source": "EXTERNAL", "target": "A3:mechanism", "label": "cmsgw ext (a2c) Agent", "type": "mechanism" },
+    { "id": "AR_M4", "source": "EXTERNAL", "target": "A4:mechanism", "label": "SQLite, SSE & iframe", "type": "mechanism" },
+    { "id": "AR_F1", "source": "A1:output", "target": "A2:input", "label": "16kHz PCM16 Stream", "type": "input" },
+    { "id": "AR_F2", "source": "A2:output", "target": "A3:input", "label": "Diarized Utterances", "type": "input" },
+    { "id": "AR_F3", "source": "A2:output", "target": "A4:input", "label": "Diarized Utterances", "type": "input" },
+    { "id": "AR_F4", "source": "A3:output", "target": "A4:input", "label": "Sanitized Slide Patches", "type": "input" },
+    { "id": "AR_O1", "source": "A4:output", "target": "EXTERNAL", "label": "Live Slides & HTML", "type": "output" },
+    { "id": "AR_O2", "source": "A1:output", "target": "EXTERNAL", "label": "Archived Meeting WAV", "type": "output" }
+  ]
+}

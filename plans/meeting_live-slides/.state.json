@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "state": "implementing",
+  "profile": [
+    "software"
+  ],
+  "history": [
+    {
+      "from": null,
+      "to": "proposed",
+      "at": "2026-12-21T05:27:35.565Z",
+      "by": "pkcs12",
+      "mode": "new",
+      "reason": "initial spec created via plan-init.ts (profile=software)"
+    },
+    {
+      "from": "proposed",
+      "to": "designed",
+      "at": "2026-12-21T05:35:11.737Z",
+      "by": "pkcs12",
+      "mode": "promote",
+      "reason": "IDEF0, GRAFCET, design, spec, data-schema, sequence, errors, observability, test-vectors, tasks, and handoff authored and validated"
+    },
+    {
+      "from": "designed",
+      "to": "planned",
+      "at": "2026-12-21T06:01:00.760Z",
+      "by": "pkcs12",
+      "mode": "promote",
+      "reason": "Operator approved Q1 (launch M1 Thin Slice), Q2 (M2 primary ASR=vertex-stt-v2), Q3 (M3 cmsgw Track B E2EE required + Mode B 0600 key on dockerlab)"
+    },
+    {
+      "from": "planned",
+      "to": "implementing",
+      "at": "2026-12-21T06:01:00.970Z",
+      "by": "pkcs12",
+      "mode": "promote",
+      "reason": "Milestone 1 backend tasks 1.1-1.7 implemented (WO-rawtts-m1-meeting-backend)"
+    }
+  ],
+  "tasks_contract": {
+    "version": "1"
+  },
+  "outcome_contract": {
+    "version": "1"
+  },
+  "contract_epoch": "2026-12-09",
+  "module_contract": {
+    "version": "1",
+    "max_lines": 800,
+    "facade_max_lines": 500,
+    "leaf_target_lines": 800,
+    "source_roots": [
+      "backend/app/meeting"
+    ]
+  }
+}

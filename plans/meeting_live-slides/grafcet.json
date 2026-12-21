@@ -1,0 +1,281 @@
+[
+  {
+    "StepNumber": 0,
+    "ModuleRef": "A4",
+    "StepType": "initial",
+    "StepAction": "IDLE: await meeting creation",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [4],
+    "LinkOutputNumber": [1],
+    "LinkOutputType": "track",
+    "Condition": ["meeting_create_req"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 1,
+    "ModuleRef": "A13",
+    "StepType": "normal",
+    "StepAction": "OPEN_SESSION: validate & bind WS/SSE",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [0],
+    "LinkOutputNumber": [2, 4],
+    "LinkOutputType": "divergence_or",
+    "Condition": ["session_ready", "NOT session_ready"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 2,
+    "ModuleRef": "A3",
+    "StepType": "sub_grafcet",
+    "StepAction": "RUN_MEETING: live ASR & slides (G2)",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [1],
+    "LinkOutputNumber": [3],
+    "LinkOutputType": "track",
+    "Condition": ["X24"],
+    "SubGrafcet": [
+      {
+        "StepNumber": 20,
+        "ModuleRef": "A3",
+        "StepType": "initial",
+        "StepAction": "",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [24],
+        "LinkOutputNumber": [21],
+        "LinkOutputType": "track",
+        "Condition": ["X2"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 21,
+        "ModuleRef": "A3",
+        "StepType": "normal",
+        "StepAction": "ARM_PIPELINES: start parallel loops",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [20],
+        "LinkOutputNumber": [22, 23],
+        "LinkOutputType": "divergence_and",
+        "Condition": ["=1"],
+        "SubGrafcet": []
+      },
+      {
+        "StepNumber": 22,
+        "ModuleRef": "A2",
+        "StepType": "sub_grafcet",
+        "StepAction": "CAPTURE_ASR: PCM stream & diarize (G22)",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [21],
+        "LinkOutputNumber": [24],
+        "LinkOutputType": "track",
+        "Condition": ["X225"],
+        "SubGrafcet": [
+          {
+            "StepNumber": 220,
+            "ModuleRef": "A11",
+            "StepType": "initial",
+            "StepAction": "",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [225],
+            "LinkOutputNumber": [221],
+            "LinkOutputType": "track",
+            "Condition": ["X22"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 221,
+            "ModuleRef": "A11",
+            "StepType": "normal",
+            "StepAction": "CAPTURE_MIX: mic/tab PCM16 frame",
+            "LinkInputType": ["convergence_or"],
+            "LinkInputNumber": [220, 223],
+            "LinkOutputNumber": [222],
+            "LinkOutputType": "track",
+            "Condition": ["pcm_chunk_sent"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 222,
+            "ModuleRef": "A21",
+            "StepType": "normal",
+            "StepAction": "STREAM_ASR: emit partial/final SSE",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [221],
+            "LinkOutputNumber": [223],
+            "LinkOutputType": "track",
+            "Condition": ["asr_event_dispatched"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 223,
+            "ModuleRef": "A13",
+            "StepType": "normal",
+            "StepAction": "CHECK_STREAM: continue or stop",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [222],
+            "LinkOutputNumber": [221, 224],
+            "LinkOutputType": "divergence_or",
+            "Condition": ["capture_active", "NOT capture_active"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 224,
+            "ModuleRef": "A13",
+            "StepType": "normal",
+            "StepAction": "FLUSH_WAV: archive WAV to BlobStore",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [223],
+            "LinkOutputNumber": [225],
+            "LinkOutputType": "track",
+            "Condition": ["wav_archived"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 225,
+            "ModuleRef": "A41",
+            "StepType": "normal",
+            "StepAction": "G22_DONE: ASR capture closed",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [224],
+            "LinkOutputNumber": [220],
+            "LinkOutputType": "track",
+            "Condition": ["NOT X22"],
+            "SubGrafcet": []
+          }
+        ]
+      },
+      {
+        "StepNumber": 23,
+        "ModuleRef": "A3",
+        "StepType": "sub_grafcet",
+        "StepAction": "AGENT_SLIDES: cmsgw a2c & stage (G23)",
+        "LinkInputType": ["track"],
+        "LinkInputNumber": [21],
+        "LinkOutputNumber": [24],
+        "LinkOutputType": "track",
+        "Condition": ["X236"],
+        "SubGrafcet": [
+          {
+            "StepNumber": 230,
+            "ModuleRef": "A31",
+            "StepType": "initial",
+            "StepAction": "",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [236],
+            "LinkOutputNumber": [231],
+            "LinkOutputType": "track",
+            "Condition": ["X23"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 231,
+            "ModuleRef": "A31",
+            "StepType": "normal",
+            "StepAction": "COALESCE_WAIT: debounce & frame",
+            "LinkInputType": ["convergence_or"],
+            "LinkInputNumber": [230, 235],
+            "LinkOutputNumber": [232],
+            "LinkOutputType": "track",
+            "Condition": ["window_or_stop"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 232,
+            "ModuleRef": "A31",
+            "StepType": "normal",
+            "StepAction": "GATE_BATCH: pending utterances?",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [231],
+            "LinkOutputNumber": [233, 236],
+            "LinkOutputType": "divergence_or",
+            "Condition": ["batch_ready", "NOT batch_ready"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 233,
+            "ModuleRef": "A32",
+            "StepType": "normal",
+            "StepAction": "INVOKE_AGENT: serialized cmsgw turn",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [232],
+            "LinkOutputNumber": [234],
+            "LinkOutputType": "track",
+            "Condition": ["agent_settled"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 234,
+            "ModuleRef": "A33",
+            "StepType": "normal",
+            "StepAction": "SANITIZE_PATCH: validate schema/HTML",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [233],
+            "LinkOutputNumber": [235],
+            "LinkOutputType": "track",
+            "Condition": ["patch_checked"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 235,
+            "ModuleRef": "A42",
+            "StepType": "normal",
+            "StepAction": "PUBLISH_SLIDE: persist & SSE canvas",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [234],
+            "LinkOutputNumber": [231],
+            "LinkOutputType": "track",
+            "Condition": ["=1"],
+            "SubGrafcet": []
+          },
+          {
+            "StepNumber": 236,
+            "ModuleRef": "A3",
+            "StepType": "normal",
+            "StepAction": "G23_DONE: agent loop settled",
+            "LinkInputType": ["track"],
+            "LinkInputNumber": [232],
+            "LinkOutputNumber": [230],
+            "LinkOutputType": "track",
+            "Condition": ["NOT X23"],
+            "SubGrafcet": []
+          }
+        ]
+      },
+      {
+        "StepNumber": 24,
+        "ModuleRef": "A41",
+        "StepType": "normal",
+        "StepAction": "G2_DONE: sync audio & slide loops",
+        "LinkInputType": ["convergence_and"],
+        "LinkInputNumber": [22, 23],
+        "LinkOutputNumber": [20],
+        "LinkOutputType": "track",
+        "Condition": ["NOT X2"],
+        "SubGrafcet": []
+      }
+    ]
+  },
+  {
+    "StepNumber": 3,
+    "ModuleRef": "A43",
+    "StepType": "normal",
+    "StepAction": "FINALIZE_DECK: snapshot & export ready",
+    "LinkInputType": ["track"],
+    "LinkInputNumber": [2],
+    "LinkOutputNumber": [4],
+    "LinkOutputType": "track",
+    "Condition": ["deck_finalized"],
+    "SubGrafcet": []
+  },
+  {
+    "StepNumber": 4,
+    "ModuleRef": "A4",
+    "StepType": "normal",
+    "StepAction": "SETTLE: emit meeting terminal state",
+    "LinkInputType": ["convergence_or"],
+    "LinkInputNumber": [1, 3],
+    "LinkOutputNumber": [0],
+    "LinkOutputType": "track",
+    "Condition": ["=1"],
+    "SubGrafcet": []
+  }
+]

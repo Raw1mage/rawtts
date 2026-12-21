@@ -9,6 +9,7 @@ import { CreateVoiceModal } from "@/components/StudioModals";
 import { DirectSampleModal } from "@/components/DirectSampleModal";
 import { CorpusWorkbenchTab } from "@/components/CorpusWorkbenchTab";
 import { SingingStudioTab } from "@/components/SingingStudioTab";
+import { MeetingStudioTab } from "@/components/MeetingStudioTab";
 import { TrainingPanel } from "@/components/TrainingPanel";
 import { VoiceTable } from "@/components/VoiceTable";
 import {
@@ -62,7 +63,7 @@ export default function StudioPage() {
 
   const [selectedVoiceId, setSelectedVoiceId] = useState<string | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState<
-    "voices" | "corpus" | "training" | "singing"
+    "voices" | "corpus" | "training" | "singing" | "meeting"
   >("voices");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [requestedCheckpoint, setRequestedCheckpoint] = useState<{
@@ -301,6 +302,15 @@ export default function StudioPage() {
                 >
                   AI 翻唱
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={workspaceTab === "meeting"}
+                  className={`workspace-switch-btn ${workspaceTab === "meeting" ? "is-active" : ""}`}
+                  onClick={() => setWorkspaceTab("meeting")}
+                >
+                  會議實錄
+                </button>
               </div>
               {workspaceTab === "voices" && (
                 <>
@@ -308,9 +318,7 @@ export default function StudioPage() {
                     className="select-ctrl"
                     aria-label="篩選聲線狀態"
                     value={statusFilter}
-                    onChange={(e) =>
-                      setStatusFilter(e.target.value as VoiceStatus | "")
-                    }
+                    onChange={(e) => setStatusFilter(e.target.value as VoiceStatus | "")}
                   >
                     {STATUS_FILTERS.map((opt) => (
                       <option key={opt.value || "all"} value={opt.value}>
@@ -391,7 +399,7 @@ export default function StudioPage() {
               }}
               onNotify={notify}
             />
-          ) : (
+          ) : workspaceTab === "singing" ? (
             <SingingStudioTab
               voices={voices}
               selectedVoiceId={selectedVoiceId}
@@ -399,6 +407,8 @@ export default function StudioPage() {
               onSelectVoiceId={setSelectedVoiceId}
               onNotify={notify}
             />
+          ) : (
+            <MeetingStudioTab tenantId={tenantId} onNotify={notify} />
           )}
         </main>
 
@@ -420,11 +430,7 @@ export default function StudioPage() {
             requestedCheckpoint={requestedCheckpoint}
             onClose={() => setDrawerOpen(false)}
             onVoiceUpdated={(updated) => {
-              setVoices((prev) =>
-                prev.map((v) =>
-                  v.voice_id === updated.voice_id ? updated : v,
-                ),
-              );
+              setVoices((prev) => prev.map((v) => (v.voice_id === updated.voice_id ? updated : v)));
             }}
             onNotify={notify}
           />
@@ -451,11 +457,7 @@ export default function StudioPage() {
           tenantId={tenantId}
           onClose={() => setSampleTarget(null)}
           onUploaded={(updated) => {
-            setVoices((prev) =>
-              prev.map((v) =>
-                v.voice_id === updated.voice_id ? updated : v,
-              ),
-            );
+            setVoices((prev) => prev.map((v) => (v.voice_id === updated.voice_id ? updated : v)));
           }}
           onNotify={notify}
         />

@@ -1,0 +1,51 @@
+<svg width="977.1" height="731.2" viewBox="-102.8 -120.0 977.1 731.2" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="black" /></marker>
+<marker id="call_arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 M 0 2 L 6 5 L 0 8" fill="none" stroke="black" stroke-width="1" /></marker>
+</defs>
+<rect x="-102.8" y="-120.0" width="977.1" height="731.2" fill="white" />
+<rect x="130.0" y="187.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A41" />
+<text x="230.0" y="218.8" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A41" >A41</text>
+<text x="230.0" y="248.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A41" >PERSIST MEETING</text>
+<text x="230.0" y="268.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A41" >&amp; DECK STATE</text>
+<rect x="441.4" y="187.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A42" />
+<text x="541.4" y="218.8" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A42" >A42</text>
+<text x="541.4" y="248.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A42" >RENDER SANDBOXED</text>
+<text x="541.4" y="268.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A42" >SLIDE STAGE</text>
+<rect x="130.0" y="423.4" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A43" />
+<text x="230.0" y="454.4" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A43" >A43</text>
+<text x="230.0" y="484.4" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A43" >EXPORT STANDALONE</text>
+<text x="230.0" y="504.4" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A43" >DECK HTML</text>
+<rect x="40.0" y="90.0" width="691.4" height="511.2" stroke="black" fill="none" stroke-width="2" />
+<rect x="185.7" y="-110.0" width="400.0" height="110.0" stroke="black" fill="white" stroke-width="1.5" data-id="A4" />
+<text x="385.7" y="-74.0" text-anchor="middle" font-size="14" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >A4</text>
+<text x="385.7" y="-44.0" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >A4: PERSIST, BROADCAST</text>
+<text x="385.7" y="-24.0" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A4" >&amp; RENDER LIVE SLIDES</text>
+<line x1="185.7" y1="-110.0" x2="40.0" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<line x1="585.7" y1="-110.0" x2="731.4" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<path d="M 330.0 237.8 L 441.4 237.8" stroke="black" stroke-width="1.2" data-arrow-id="A4_F1" data-waypoints="330.0,237.8 441.4,237.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 641.4 237.8 L 671.4 237.8 Q 681.4 237.8 681.4 247.8 L 681.4 345.6 Q 681.4 355.6 671.4 355.6 L 100.0 355.6 Q 90.0 355.6 90.0 365.6 L 90.0 463.4 Q 90.0 473.4 100.0 473.4 L 130.0 473.4" stroke="black" stroke-width="1.2" data-arrow-id="A4_F2" data-waypoints="641.4,237.8 681.4,237.8 681.4,355.6 90.0,355.6 90.0,473.4 130.0,473.4" marker-end="url(#arrow)" fill="none" />
+<path d="M -10.0 237.8 L 130.0 237.8" stroke="black" stroke-width="1.2" data-arrow-id="A4_I1" data-waypoints="-10.0,237.8 130.0,237.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 152.0 L 230.0 187.8" stroke="black" stroke-width="1.2" data-arrow-id="A4_C1" data-waypoints="230.0,152.0 230.0,187.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 541.4 152.0 L 541.4 187.8" stroke="black" stroke-width="1.2" data-arrow-id="A4_C2" data-waypoints="541.4,152.0 541.4,187.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 387.6 L 230.0 423.4" stroke="black" stroke-width="1.2" data-arrow-id="A4_C3" data-waypoints="230.0,387.6 230.0,423.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 323.6 L 230.0 287.8" stroke="black" stroke-width="1.2" data-arrow-id="A4_M1" data-waypoints="230.0,323.6 230.0,287.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 541.4 323.6 L 541.4 287.8" stroke="black" stroke-width="1.2" data-arrow-id="A4_M2" data-waypoints="541.4,323.6 541.4,287.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 559.2 L 230.0 523.4" stroke="black" stroke-width="1.2" data-arrow-id="A4_M3" data-waypoints="230.0,559.2 230.0,523.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 330.0 473.4 L 781.4 473.4" stroke="black" stroke-width="1.2" data-arrow-id="A4_O1" data-waypoints="330.0,473.4 781.4,473.4" marker-end="url(#arrow)" fill="none" />
+<text x="230.0" y="120.9" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_C1">Tenant &amp;</text>
+<text x="230.0" y="141.4" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_C1">Version Rules</text>
+<text x="541.4" y="141.4" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_C2">Sandbox CSP &amp; Follow</text>
+<text x="230.0" y="377.0" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_C3">Offline Print Rules</text>
+<text x="230.0" y="345.6" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_M1">SQLite &amp; EventBus</text>
+<text x="541.4" y="345.6" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_M2">Sandboxed iframe DOM</text>
+<text x="230.0" y="581.2" font-size="16" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_M3">Local CSS &amp; Blob URL</text>
+<text x="385.7" y="232.1" font-size="16" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_F1">Live SSE</text>
+<text x="385.7" y="251.5" font-size="16" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_F1">Deck State</text>
+<text x="603.7" y="377.6" font-size="16" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_F2">Active Slide Deck</text>
+<text x="-14.0" y="230.0" font-size="16" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_I1">Transcripts</text>
+<text x="-14.0" y="252.0" font-size="16" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_I1">&amp; Patches</text>
+<text x="785.4" y="454.6" font-size="16" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_O1">Standalone</text>
+<text x="785.4" y="476.6" font-size="16" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_O1">HTML /</text>
+<text x="785.4" y="498.6" font-size="16" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A4_O1">PDF</text>
+</svg>

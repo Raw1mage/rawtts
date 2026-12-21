@@ -485,3 +485,99 @@ export interface SongGenerationListResponse {
   outcome: string;
   jobs: SingingJobRecord[];
 }
+
+export type MeetingSourceMode = "mic" | "mic_and_tab";
+
+export type MeetingAsrProvider =
+  | "mock"
+  | "vertex-stt-v2"
+  | "gemini-live"
+  | "openai-realtime";
+
+export type MeetingAgentProvider = "mock" | "cmsgw";
+
+export type MeetingStatus =
+  | "created"
+  | "recording"
+  | "paused"
+  | "finalizing"
+  | "completed"
+  | "failed";
+
+export interface MeetingCreateRequest {
+  title: string;
+  source_mode: MeetingSourceMode;
+  asr_provider?: MeetingAsrProvider;
+  agent_provider?: MeetingAgentProvider;
+  language_hints?: string[];
+  diarization_enabled?: boolean;
+  max_speakers?: number;
+}
+
+export interface MeetingRecord {
+  meeting_id: string;
+  tenant_id: string;
+  title: string;
+  status: MeetingStatus;
+  source_mode: MeetingSourceMode;
+  asr_provider: MeetingAsrProvider;
+  agent_provider: MeetingAgentProvider;
+  cmsgw_session_id?: string | null;
+  audio_blob_key?: string | null;
+  audio_download_url?: string | null;
+  audio_sha256?: string | null;
+  duration_ms: number;
+  deck_revision: number;
+  error_code?: string | null;
+  error_message?: string | null;
+  created_at: string;
+  updated_at: string;
+  ended_at?: string | null;
+}
+
+export interface MeetingTranscriptUtterance {
+  event_seq?: number;
+  meeting_id: string;
+  utterance_id: string;
+  speaker_label: string;
+  start_ms: number;
+  end_ms: number;
+  is_final: boolean;
+  text: string;
+  confidence: number;
+  emitted_at?: string;
+}
+
+export type SlideLayoutHint =
+  | "title"
+  | "agenda"
+  | "two_column"
+  | "diagram"
+  | "metrics"
+  | "table"
+  | "timeline"
+  | "summary";
+
+export interface SlideRecord {
+  meeting_id: string;
+  slide_id: string;
+  order_index: number;
+  title: string;
+  body_html: string;
+  speaker_notes: string;
+  layout_hint: SlideLayoutHint | string;
+  source_utterance_ids: string[];
+  revision: number;
+  updated_at: string;
+}
+
+export interface MeetingDetailResponse {
+  meeting: MeetingRecord;
+  utterances: MeetingTranscriptUtterance[];
+  slides: SlideRecord[];
+}
+
+export interface MeetingListResponse {
+  meetings: MeetingRecord[];
+}
+

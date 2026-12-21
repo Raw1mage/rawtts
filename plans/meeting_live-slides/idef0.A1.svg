@@ -1,0 +1,52 @@
+<svg width="1049.8" height="791.2" viewBox="-128.3 -120.0 1049.8 791.2" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="black" /></marker>
+<marker id="call_arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 M 0 2 L 6 5 L 0 8" fill="none" stroke="black" stroke-width="1" /></marker>
+</defs>
+<rect x="-128.3" y="-120.0" width="1049.8" height="791.2" fill="white" />
+<rect x="130.0" y="193.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A11" />
+<text x="230.0" y="223.2" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A11" >A11</text>
+<text x="230.0" y="256.0" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A11" >MIX MIC &amp;</text>
+<text x="230.0" y="278.5" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A11" >TAB AUDIO</text>
+<rect x="463.1" y="193.8" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A12" />
+<text x="563.1" y="223.2" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A12" >A12</text>
+<text x="563.1" y="256.0" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A12" >STREAM PCM</text>
+<text x="563.1" y="278.5" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A12" >OVER WEBSOCKET</text>
+<rect x="130.0" y="457.4" width="200.0" height="100.0" stroke="black" fill="white" stroke-width="1.5" data-id="A13" />
+<text x="230.0" y="486.8" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A13" >A13</text>
+<text x="230.0" y="519.6" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A13" >INGEST STREAM</text>
+<text x="230.0" y="542.1" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A13" >&amp; ARCHIVE WAV</text>
+<rect x="40.0" y="90.0" width="713.1" height="571.2" stroke="black" fill="none" stroke-width="2" />
+<rect x="232.6" y="-110.0" width="328.0" height="110.0" stroke="black" fill="white" stroke-width="1.5" data-id="A1" />
+<text x="396.6" y="-75.6" text-anchor="middle" font-size="16" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >A1</text>
+<text x="396.6" y="-42.8" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >A1: CAPTURE &amp;</text>
+<text x="396.6" y="-20.3" text-anchor="middle" font-size="18" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A1" >STREAM MEETING AUDIO</text>
+<line x1="232.6" y1="-110.0" x2="40.0" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<line x1="560.6" y1="-110.0" x2="753.1" y2="90.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<path d="M 330.0 243.8 L 463.1 243.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_F1" data-waypoints="330.0,243.8 463.1,243.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 663.1 243.8 L 693.1 243.8 Q 703.1 243.8 703.1 253.8 L 703.1 353.6 Q 703.1 363.6 693.1 363.6 L 100.0 363.6 Q 90.0 363.6 90.0 373.6 L 90.0 497.4 Q 90.0 507.4 100.0 507.4 L 130.0 507.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_F2" data-waypoints="663.1,243.8 703.1,243.8 703.1,363.6 90.0,363.6 90.0,507.4 130.0,507.4" marker-end="url(#arrow)" fill="none" />
+<path d="M -10.0 243.8 L 130.0 243.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_I1" data-waypoints="-10.0,243.8 130.0,243.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 158.0 L 230.0 193.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_C1" data-waypoints="230.0,158.0 230.0,193.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 563.1 158.0 L 563.1 193.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_C2" data-waypoints="563.1,158.0 563.1,193.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 421.6 L 230.0 457.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_C3" data-waypoints="230.0,421.6 230.0,457.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 329.6 L 230.0 293.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_M1" data-waypoints="230.0,329.6 230.0,293.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 563.1 329.6 L 563.1 293.8" stroke="black" stroke-width="1.2" data-arrow-id="A1_M2" data-waypoints="563.1,329.6 563.1,293.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 593.2 L 230.0 557.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_M3" data-waypoints="230.0,593.2 230.0,557.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 330.0 507.4 L 803.1 507.4" stroke="black" stroke-width="1.2" data-arrow-id="A1_O1" data-waypoints="330.0,507.4 803.1,507.4" marker-end="url(#arrow)" fill="none" />
+<text x="230.0" y="146.9" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_C1">Source Mode &amp; 16kHz</text>
+<text x="563.1" y="123.7" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_C2">Tenant &amp;</text>
+<text x="563.1" y="146.9" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_C2">Backpressure</text>
+<text x="230.0" y="387.3" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_C3">WS Auth &amp;</text>
+<text x="230.0" y="410.5" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_C3">Size Limits</text>
+<text x="230.0" y="353.6" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_M1">WebAudio Worklet</text>
+<text x="563.1" y="353.6" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_M2">Browser WS Client</text>
+<text x="230.0" y="617.2" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_M3">FastAPI WS</text>
+<text x="230.0" y="640.3" font-size="18" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_M3">&amp; BlobStore</text>
+<text x="396.6" y="237.4" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_F1">PCM16 16kHz</text>
+<text x="396.6" y="259.2" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_F1">Frames</text>
+<text x="620.9" y="387.6" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_F2">WS Binary Frames</text>
+<text x="-14.0" y="235.4" font-size="18" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_I1">Mic &amp;</text>
+<text x="-14.0" y="259.4" font-size="18" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_I1">Tab Audio</text>
+<text x="807.1" y="499.0" font-size="18" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_O1">Validated</text>
+<text x="807.1" y="523.0" font-size="18" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A1_O1">PCM &amp; WAV</text>
+</svg>

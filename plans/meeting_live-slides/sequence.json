@@ -1,0 +1,154 @@
+[
+  {
+    "title": "Seq 1: Dual-Source Capture, WebSocket PCM16 Streaming & Diarized ASR",
+    "participants": [
+      "Browser (MeetingStudioTab / AudioWorklet)",
+      "Nginx Gateway",
+      "FastAPI (WS Ingest A13)",
+      "StreamingAsrProvider (A2)",
+      "SQLite + EventBus (A41)"
+    ],
+    "messages": [
+      {
+        "from": "Browser (MeetingStudioTab / AudioWorklet)",
+        "to": "FastAPI (WS Ingest A13)",
+        "label": "POST /api/meetings {title, source_mode, asr_provider, agent_provider} -> 201 {meeting_id}"
+      },
+      {
+        "from": "Browser (MeetingStudioTab / AudioWorklet)",
+        "to": "SQLite + EventBus (A41)",
+        "label": "GET /api/meetings/{id}/events (SSE subscribe with X-Tenant-Id)"
+      },
+      {
+        "from": "Browser (MeetingStudioTab / AudioWorklet)",
+        "to": "Nginx Gateway",
+        "label": "WS Upgrade /rawtts/api/meetings/{id}/stream"
+      },
+      {
+        "from": "Nginx Gateway",
+        "to": "FastAPI (WS Ingest A13)",
+        "label": "Proxy WS Upgrade + hello frame {16kHz, pcm_s16le, source_mode}"
+      },
+      {
+        "from": "FastAPI (WS Ingest A13)",
+        "to": "StreamingAsrProvider (A2)",
+        "label": "open_session(meeting_id, language_hints, diarization=true)"
+      },
+      {
+        "from": "Browser (MeetingStudioTab / AudioWorklet)",
+        "to": "FastAPI (WS Ingest A13)",
+        "label": "Binary frame [seq, ts_ms, 6400B PCM16] every 200ms"
+      },
+      {
+        "from": "FastAPI (WS Ingest A13)",
+        "to": "StreamingAsrProvider (A2)",
+        "label": "send_audio(pcm16_bytes) + tee to XDG scratch PCM spool"
+      },
+      {
+        "from": "StreamingAsrProvider (A2)",
+        "to": "SQLite + EventBus (A41)",
+        "label": "TranscriptEvent(is_final=false) -> SSE transcript.partial"
+      },
+      {
+        "from": "StreamingAsrProvider (A2)",
+        "to": "SQLite + EventBus (A41)",
+        "label": "TranscriptEvent(is_final=true, speaker_label) -> INSERT meeting_utterances + SSE transcript.final"
+      }
+    ]
+  },
+  {
+    "title": "Seq 2: Coalesced Transcript -> cmsgw ext (a2c) E2EE Agent -> Sandboxed Slide Stage",
+    "participants": [
+      "MeetingOrchestrator (A3)",
+      "TranscriptCoalescer (A31)",
+      "CmsgwExtAgentClient (A32)",
+      "cmsgw Gateway & CMSAI Agent",
+      "SlideSanitizer (A33)",
+      "Browser (SlideStageCanvas A42)"
+    ],
+    "messages": [
+      {
+        "from": "MeetingOrchestrator (A3)",
+        "to": "TranscriptCoalescer (A31)",
+        "label": "enqueue finalized utterance; wait debounce/max-wait/char cap"
+      },
+      {
+        "from": "TranscriptCoalescer (A31)",
+        "to": "MeetingOrchestrator (A3)",
+        "label": "CoalescedBatch with <untrusted_meeting_transcript> framing + deck index"
+      },
+      {
+        "from": "MeetingOrchestrator (A3)",
+        "to": "CmsgwExtAgentClient (A32)",
+        "label": "acquire per-meeting agent_turn_lock; emit SSE agent.status=running"
+      },
+      {
+        "from": "CmsgwExtAgentClient (A32)",
+        "to": "cmsgw Gateway & CMSAI Agent",
+        "label": "POST /api/v2/session (first turn only, Ed25519 + Track B E2EE, x-opencode-directory)"
+      },
+      {
+        "from": "CmsgwExtAgentClient (A32)",
+        "to": "cmsgw Gateway & CMSAI Agent",
+        "label": "POST /api/v2/session/{ses_id}/message (Content-Length, zero cookies, 6-line E2EE sig)"
+      },
+      {
+        "from": "cmsgw Gateway & CMSAI Agent",
+        "to": "CmsgwExtAgentClient (A32)",
+        "label": "Encrypted response -> decrypt AES-256-GCM -> SlidePatchBatch JSON"
+      },
+      {
+        "from": "CmsgwExtAgentClient (A32)",
+        "to": "SlideSanitizer (A33)",
+        "label": "validate SlidePatchBatch + strip forbidden tags/attrs/URLs"
+      },
+      {
+        "from": "SlideSanitizer (A33)",
+        "to": "MeetingOrchestrator (A3)",
+        "label": "sanitized slides + deck_revision++ -> persist SQLite + release turn lock"
+      },
+      {
+        "from": "MeetingOrchestrator (A3)",
+        "to": "Browser (SlideStageCanvas A42)",
+        "label": "SSE slide.updated + agent.status=ok -> render in iframe sandbox='' srcdoc"
+      }
+    ]
+  },
+  {
+    "title": "Seq 3: Meeting Stop, WAV Archival, Final Flush & Standalone Offline HTML Export",
+    "participants": [
+      "Browser (MeetingStudioTab)",
+      "FastAPI (WS Ingest A13)",
+      "BlobStore",
+      "MeetingOrchestrator (A3)",
+      "SlideExporter (A43)"
+    ],
+    "messages": [
+      {
+        "from": "Browser (MeetingStudioTab)",
+        "to": "FastAPI (WS Ingest A13)",
+        "label": "WS control frame {type: 'stop'} & stop MediaStream tracks"
+      },
+      {
+        "from": "FastAPI (WS Ingest A13)",
+        "to": "BlobStore",
+        "label": "finalize RIFF WAV header, store recording.wav, remove XDG scratch file"
+      },
+      {
+        "from": "FastAPI (WS Ingest A13)",
+        "to": "MeetingOrchestrator (A3)",
+        "label": "close ASR stream & trigger final coalescer flush (or abort if requested)"
+      },
+      {
+        "from": "MeetingOrchestrator (A3)",
+        "to": "Browser (MeetingStudioTab)",
+        "label": "SSE meeting.state=completed {audio_download_url, deck_revision, duration_ms}"
+      },
+      {
+        "from": "Browser (MeetingStudioTab)",
+        "to": "SlideExporter (A43)",
+        "label": "buildStandaloneDeckHtml(slides, localCss) -> download .html or window.print()"
+      }
+    ]
+  }
+]

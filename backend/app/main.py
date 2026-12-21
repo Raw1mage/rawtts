@@ -27,6 +27,11 @@ from app.corpus.router import create_corpus_router
 from app.corpus.slicer import SpeechSlicer, VadSpeechSlicer
 from app.errors import RawTTSError
 from app.mcp.server import create_mcp_server
+from app.meeting.asr_router import StreamingAsrRouter
+from app.meeting.cmsgw_client import AgentSlideProvider
+from app.meeting.coalescer import CoalescerConfig
+from app.meeting.orchestrator import MeetingOrchestratorFacade
+from app.meeting.router import create_meeting_router
 from app.models import ProviderName
 from app.singing.cover_service import SingingCoverFacade
 from app.singing.lyrics import LyricsPromptValidator
@@ -82,6 +87,9 @@ def create_app(
     svc_router: SingingProviderRouter | None = None,
     composer_router: ComposerRouter | None = None,
     max_song_bytes: int | None = None,
+    meeting_asr_router: StreamingAsrRouter | None = None,
+    meeting_agent_providers: dict[str, AgentSlideProvider] | None = None,
+    meeting_coalescer_config: CoalescerConfig | None = None,
 ) -> FastAPI:
     """Create and wire the unified RawTTS FastAPI + Streamable-HTTP MCP app."""
     cfg = storage_config or StorageConfig.from_env()
@@ -246,6 +254,17 @@ def create_app(
         event_bus=event_bus,
     )
 
+    resolved_meeting_asr = (
+        meeting_asr_router if meeting_asr_router is not None else StreamingAsrRouter()
+    )
+    meeting_orchestrator = MeetingOrchestratorFacade(
+        meeting_repo=bundle.meeting_repo,
+        blob_store=bundle.blob_store,
+        asr_router=resolved_meeting_asr,
+        agent_providers=meeting_agent_providers,
+        coalescer_config=meeting_coalescer_config,
+    )
+
     mcp_server, mcp_http_app = create_mcp_server(
         voice_service=voice_service,
         synthesis_service=synthesis_service,
@@ -264,6 +283,7 @@ def create_app(
         await bundle.job_repo.initialize()
         await bundle.training_repo.initialize()
         await bundle.singing_repo.initialize()
+        await bundle.meeting_repo.initialize()
         async with mcp_server.session_manager.run():
             yield
 
@@ -285,6 +305,7 @@ def create_app(
     fastapi_app.state.training_facade = training_facade
     fastapi_app.state.singing_cover_facade = singing_cover_facade
     fastapi_app.state.singing_song_facade = singing_song_facade
+    fastapi_app.state.meeting_orchestrator = meeting_orchestrator
 
     if resolved_origins:
         fastapi_app.add_middleware(
@@ -394,6 +415,13 @@ def create_app(
         create_singing_router(
             cover_facade=singing_cover_facade,
             song_facade=singing_song_facade,
+            default_tenant=default_tenant,
+            dependencies=[Depends(verify_bearer_token)],
+        )
+    )
+    fastapi_app.include_router(
+        create_meeting_router(
+            orchestrator=meeting_orchestrator,
             default_tenant=default_tenant,
             dependencies=[Depends(verify_bearer_token)],
         )

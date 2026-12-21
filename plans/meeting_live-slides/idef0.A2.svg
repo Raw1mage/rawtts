@@ -1,0 +1,69 @@
+<svg width="1070.3" height="1032.6" viewBox="-132.9 -161.4 1070.3 1032.6" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="black" /></marker>
+<marker id="call_arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 M 0 2 L 6 5 L 0 8" fill="none" stroke="black" stroke-width="1" /></marker>
+</defs>
+<rect x="-132.9" y="-161.4" width="1070.3" height="1032.6" fill="white" />
+<rect x="130.0" y="207.8" width="200.0" height="160.0" stroke="black" fill="white" stroke-width="1.5" data-id="A21" />
+<text x="230.0" y="247.2" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A21" >A21</text>
+<text x="230.0" y="288.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A21" >DEFINE</text>
+<text x="230.0" y="318.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A21" >STREAMING</text>
+<text x="230.0" y="348.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A21" >ASR PROTOCOL</text>
+<rect x="514.6" y="207.8" width="200.0" height="160.0" stroke="black" fill="white" stroke-width="1.5" data-id="A22" />
+<text x="614.6" y="247.2" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A22" >A22</text>
+<text x="614.6" y="288.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A22" >STREAM GCP</text>
+<text x="614.6" y="318.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A22" >VERTEX /</text>
+<text x="614.6" y="348.7" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A22" >GEMINI ASR</text>
+<rect x="130.0" y="583.4" width="200.0" height="160.0" stroke="black" fill="white" stroke-width="1.5" data-id="A23" />
+<text x="230.0" y="622.8" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A23" >A23</text>
+<text x="230.0" y="664.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A23" >STREAM</text>
+<text x="230.0" y="694.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A23" >OPENAI</text>
+<text x="230.0" y="724.3" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A23" >REALTIME ASR</text>
+<rect x="40.0" y="60.0" width="724.6" height="801.2" stroke="black" fill="none" stroke-width="2" />
+<rect x="230.3" y="-151.4" width="344.0" height="121.4" stroke="black" fill="white" stroke-width="1.5" data-id="A2" />
+<text x="402.3" y="-116.3" text-anchor="middle" font-size="22" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >A2</text>
+<text x="402.3" y="-74.9" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >A2: TRANSCRIBE &amp;</text>
+<text x="402.3" y="-44.9" text-anchor="middle" font-size="24" font-weight="bold" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-id="A2" >DIARIZE LIVE SPEECH</text>
+<line x1="230.3" y1="-151.4" x2="40.0" y2="60.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<line x1="574.3" y1="-151.4" x2="764.6" y2="60.0" stroke="red" stroke-dasharray="5,5" stroke-width="1.0" opacity="0.6" />
+<path d="M 330.0 287.8 L 514.6 287.8" stroke="black" stroke-width="1.2" data-arrow-id="A2_F1" data-waypoints="330.0,287.8 514.6,287.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 330.0 327.8 L 412.3 327.8 Q 422.3 327.8 422.3 337.8 L 422.3 465.6 Q 422.3 475.6 412.3 475.6 L 100.0 475.6 Q 90.0 475.6 90.0 485.6 L 90.0 653.4 Q 90.0 663.4 100.0 663.4 L 130.0 663.4" stroke="black" stroke-width="1.2" data-arrow-id="A2_F2" data-waypoints="330.0,327.8 422.3,327.8 422.3,475.6 90.0,475.6 90.0,663.4 130.0,663.4" marker-end="url(#arrow)" fill="none" />
+<path d="M -10.0 287.8 L 130.0 287.8" stroke="black" stroke-width="1.2" data-arrow-id="A2_I1" data-waypoints="-10.0,287.8 130.0,287.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 172.0 L 230.0 207.8" stroke="black" stroke-width="1.2" data-arrow-id="A2_C1" data-waypoints="230.0,172.0 230.0,207.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 614.6 172.0 L 614.6 207.8" stroke="black" stroke-width="1.2" data-arrow-id="A2_C2" data-waypoints="614.6,172.0 614.6,207.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 547.6 L 230.0 583.4" stroke="black" stroke-width="1.2" data-arrow-id="A2_C3" data-waypoints="230.0,547.6 230.0,583.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 403.6 L 230.0 367.8" stroke="black" stroke-width="1.2" data-arrow-id="A2_M1" data-waypoints="230.0,403.6 230.0,367.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 614.6 403.6 L 614.6 367.8" stroke="black" stroke-width="1.2" data-arrow-id="A2_M2" data-waypoints="614.6,403.6 614.6,367.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 230.0 779.2 L 230.0 743.4" stroke="black" stroke-width="1.2" data-arrow-id="A2_M3" data-waypoints="230.0,779.2 230.0,743.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 714.6 287.8 L 814.6 287.8" stroke="black" stroke-width="1.2" data-arrow-id="A2_O1" data-waypoints="714.6,287.8 814.6,287.8" marker-end="url(#arrow)" fill="none" />
+<path d="M 330.0 663.4 L 814.6 663.4" stroke="black" stroke-width="1.2" data-arrow-id="A2_O2" data-waypoints="330.0,663.4 814.6,663.4" marker-end="url(#arrow)" fill="none" />
+<path d="M 330.0 247.8 L 412.3 247.8 Q 422.3 247.8 422.3 237.8 L 422.3 110.0 Q 422.3 100.0 432.3 100.0 L 814.6 100.0" stroke="black" stroke-width="1.2" data-arrow-id="A2_O3" data-waypoints="330.0,247.8 422.3,247.8 422.3,100.0 814.6,100.0" marker-end="url(#arrow)" fill="none" />
+<text x="230.0" y="128.3" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_C1">ASR Provider</text>
+<text x="230.0" y="159.1" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_C1">Config</text>
+<text x="614.6" y="128.3" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_C2">GCP SA &amp;</text>
+<text x="614.6" y="159.1" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_C2">Non-Fallback</text>
+<text x="230.0" y="503.9" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_C3">OpenAI</text>
+<text x="230.0" y="534.7" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_C3">Key &amp; VAD</text>
+<text x="230.0" y="433.6" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_M1">Mock ASR</text>
+<text x="230.0" y="464.5" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_M1">Engine</text>
+<text x="614.6" y="433.6" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_M2">GCP Vertex</text>
+<text x="614.6" y="464.5" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_M2">/ STT v2</text>
+<text x="230.0" y="809.2" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_M3">OpenAI</text>
+<text x="230.0" y="840.1" font-size="24" text-anchor="middle" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_M3">Realtime WS</text>
+<text x="422.3" y="279.2" font-size="24" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_F1">Vertex Audio</text>
+<text x="422.3" y="308.4" font-size="24" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_F1">Session</text>
+<text x="360.6" y="499.6" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_F2">OpenAI Audio</text>
+<text x="360.6" y="522.7" font-size="18" font-weight="bold" fill="black" text-anchor="middle" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_F2">Session</text>
+<text x="-14.0" y="262.6" font-size="24" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_I1">Validated</text>
+<text x="-14.0" y="292.6" font-size="24" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_I1">PCM</text>
+<text x="-14.0" y="322.6" font-size="24" text-anchor="end" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_I1">Stream</text>
+<text x="818.6" y="262.6" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O1">Vertex</text>
+<text x="818.6" y="292.6" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O1">Transcript</text>
+<text x="818.6" y="322.6" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O1">Stream</text>
+<text x="818.6" y="638.2" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O2">OpenAI</text>
+<text x="818.6" y="668.2" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O2">Transcript</text>
+<text x="818.6" y="698.2" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O2">Stream</text>
+<text x="818.6" y="74.8" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O3">Mock</text>
+<text x="818.6" y="104.8" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O3">Transcript</text>
+<text x="818.6" y="134.8" font-size="24" text-anchor="start" font-weight="bold" fill="black" font-family="'Times New Roman', 'BiauKai', 'DFKai-SB', '標楷體', 'KaiTi', serif" data-arrow-id="A2_O3">Stream</text>
+</svg>

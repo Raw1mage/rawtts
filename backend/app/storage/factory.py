@@ -17,6 +17,7 @@ from app.storage.repository import (
     SQLiteVoiceRepository,
     VoiceRepository,
 )
+from app.storage.meeting_repo import MeetingRepository, SQLiteMeetingRepository
 from app.storage.singing_repo import SingingRepository, SQLiteSingingRepository
 from app.storage.training_repo import SQLiteTrainingRepository, TrainingRepository
 
@@ -115,6 +116,7 @@ class StorageBundle:
     blob_store: BlobStore
     training_repo: TrainingRepository
     singing_repo: SingingRepository
+    meeting_repo: MeetingRepository
 
 
 def create_storage_bundle(config: StorageConfig | None = None) -> StorageBundle:
@@ -161,6 +163,7 @@ def create_storage_bundle(config: StorageConfig | None = None) -> StorageBundle:
     job_repo = SQLiteJobRepository(db_manager)
     training_repo = SQLiteTrainingRepository(db_manager)
     singing_repo = SQLiteSingingRepository(db_manager)
+    meeting_repo = SQLiteMeetingRepository(db_manager)
     blob_store = LocalBlobStore(
         root_dir=cfg.data_dir / "blobs",
         signing_secret=cfg.signing_secret,
@@ -175,4 +178,5 @@ def create_storage_bundle(config: StorageConfig | None = None) -> StorageBundle:
         blob_store=blob_store,
         training_repo=training_repo,
         singing_repo=singing_repo,
+        meeting_repo=meeting_repo,
     )
