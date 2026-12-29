@@ -316,9 +316,9 @@ def check_docker_stack(repo_root: Path | None = None) -> dict[str, Any]:
                 "RAWTTS_BLOB_BACKEND=local",
                 "RAWTTS_DEFAULT_PROVIDER=mock",
                 "NEXT_PUBLIC_BASE_PATH=/rawtts",
-                "NEXT_PUBLIC_UXBR_ENABLED=true",
-                "NEXT_PUBLIC_UXBR_ORIGIN=https://cms.thesmart.cc",
-                "NEXT_PUBLIC_UXBR_PROJECT=6c7cccb888a0f24a85d8ff7eda46b62d9e7e6f88",
+                "NEXT_PUBLIC_UXBR_ENABLED=",
+                "NEXT_PUBLIC_UXBR_ORIGIN=",
+                "NEXT_PUBLIC_UXBR_PROJECT=",
             ),
             "env_example",
         )

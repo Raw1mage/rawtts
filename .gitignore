@@ -21,10 +21,13 @@ data/
 
 # Environment & secrets (never commit tokens/keys/ADC)
 .env
-.env.local
-.env.*.local
+.env.*
+!**/.env.example
 *.pem
 *.key
+*service-account*.json
+*credentials*.json
+adc.json
 secrets/
 !deploy/secrets/
 deploy/secrets/*
